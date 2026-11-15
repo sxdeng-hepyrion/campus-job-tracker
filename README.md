@@ -28,6 +28,8 @@ npm run dev:api
 
 演示职位需要显式执行 `npm run db:seed`，界面上会标记为演示。真实职位通过 `npm run db:import -- <文件路径>` 导入。同一来源及来源记录 ID 可重复导入以更新岗位，同时保留原岗位 ID 和个人投递关联。批次校验失败会报告原因并回滚。
 
+导入文件为 UTF-8 JSON 数组。每条包含 `sourceSystem`、`sourceId`、`company`、`title`、`cities`（至少一个城市）、`industry`、`cohort`、`sourceName` 及 HTTP(S) `sourceUrl`。可选 `startsAt` 和 `deadline` 接收 YYYY-MM-DD 或带时区的 ISO 8601 时间戳。长期开放用 `longOpen: true` 且省略截止时间。
+
 在升级前对目标库做备份。以下命令的连接串均替换为自己的库，恢复请选用单独的新建空库，验证成功后再切换应用连接。
 
 ```sh
@@ -40,3 +42,11 @@ pg_restore --exit-on-error --no-owner --no-privileges --dbname="postgresql://USE
 ## 验收
 
 使用独立测试数据库执行[联调验收脚本](openspec/changes/campus-job-tracker/acceptance.md)，其操作覆盖职位、用户会话、投递事务、桌宠和响应式布局。产品设计、接口字段和交付要求由[实施入口](AGENTS.md)链接。
+
+将 `TEST_DATABASE_URL` 指向单独的测试库后运行 `npm run test:integration`。测试会创建带随机名称的隔离 schema、运行迁移和真实 HTTP 请求，并在结束时移除该 schema。测试角色需拥有该库的 schema 创建权限。
+
+浏览器验收需要先启动载入演示数据的测试应用。运行 `npx playwright install chromium` 安装测试浏览器，也可以通过 `CHROME_PATH` 指向已有 Chrome。随后运行 `npm run test:browser`。应用地址默认是 `http://127.0.0.1:3000`，通过 `REVIEW_ORIGIN` 覆盖。脚本会创建一个测试账号，并将截图写入 `test-results/browser`。独立审核的结论和截图见[验收记录](docs/acceptance/README.md)。
+
+## API 示例
+
+向 `GET /api/v1/jobs?cities=上海&cities=北京&sort=deadline` 发送请求，响应包含当前页 `items`、筛选后的 `total`、全量开放数 `openCount` 和筛选候选 `facets`。向 `POST /api/v1/applications` 发送 `{"jobId":"从职位响应取得的 ID","appliedOn":"2026-11-15"}`，携带登录会话 Cookie、与应用匹配的 Origin、JSON 内容类型和本次提交的 Idempotency-Key。成功创建返回 201，响应含 `application`（新记录，初始 `stage` 为 `applied`，`version` 为 1）及可空的 `care`。其他路由与字段见[设计与接口约定](openspec/changes/campus-job-tracker/design.md)。

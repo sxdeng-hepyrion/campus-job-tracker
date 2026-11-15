@@ -1,0 +1,111 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { mkdir } = require('node:fs/promises');
+const { chromium } = require('playwright');
+
+const origin = process.env.REVIEW_ORIGIN || 'http://127.0.0.1:3000';
+
+async function run() {
+  const out = 'test-results/browser';
+  await mkdir(out, { recursive: true });
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || undefined,
+    headless: true,
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+    await page.goto(origin);
+    const card = page.locator('.job-card').first();
+    await card.waitFor();
+    if (!await page.locator('.filter-details').evaluate(element => element.open)) await page.locator('.filter-details summary').click();
+    await page.getByRole('button', { name: '上海', exact: true }).click();
+    await page.getByRole('button', { name: '北京', exact: true }).click();
+    await page.getByRole('button', { name: '互联网', exact: true }).click();
+    await page.getByLabel('搜索公司或职位').fill('  星庭  ');
+    await page.getByRole('button', { name: '搜索', exact: true }).click();
+    await page.getByText('2 个结果').waitFor();
+    assert.equal(await page.locator('.job-card').count(), 2);
+    await page.getByRole('button', { name: /前端开发工程师/ }).click();
+    const source = page.getByRole('link', { name: '前往招聘原站' });
+    assert.match(await source.getAttribute('href'), /^https?:\/\//);
+    assert.equal(await source.getAttribute('target'), '_blank');
+    await page.context().route('https://example.org/**', route => route.fulfill({
+      contentType: 'text/html; charset=utf-8', body: '<title>示例</title><p>演示招聘原站</p>',
+    }));
+    const [external] = await Promise.all([page.waitForEvent('popup'), source.click()]);
+    await external.getByText('演示招聘原站').waitFor();
+    await external.close();
+    await page.keyboard.press('Escape');
+    await page.getByText('2 个结果').waitFor();
+    await page.getByLabel('搜索公司或职位').fill('验收中不存在的职位');
+    await page.getByRole('button', { name: '搜索', exact: true }).click();
+    await page.getByText('没有符合条件的职位。').waitFor();
+    assert.match(await page.locator('.filter-details summary').innerText(), /已选 3 项/);
+    await page.getByRole('button', { name: '重置筛选', exact: true }).first().click();
+    await card.waitFor();
+    console.log('AC02 combined filtering, empty state and reset pass');
+    await card.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await card.evaluate(element => element === document.activeElement), true);
+    await page.keyboard.press('Enter');
+    await dialog.getByRole('button', { name: '记录已投递', exact: true }).click();
+    await dialog.getByRole('button', { name: '创建账号' }).click();
+    await dialog.getByLabel('邮箱').fill('browser' + randomUUID() + '@example.test');
+    await dialog.getByLabel('密码').fill('Review-password-517');
+    await dialog.getByRole('button', { name: '注册并登录' }).click();
+    await dialog.getByRole('button', { name: '记录已投递', exact: true }).waitFor();
+    const before = await page.request.get(origin + '/api/v1/applications');
+    assert.equal((await before.json()).appliedCount, 0);
+    await dialog.getByRole('button', { name: '记录已投递', exact: true }).click();
+    const confirm = dialog.getByRole('button', { name: '确认已投递', exact: true });
+    await confirm.focus();
+    await page.keyboard.press('Enter');
+    await dialog.waitFor({ state: 'hidden' });
+    const settings = page.getByRole('button', { name: '设置', exact: true });
+    const pet = page.getByRole('complementary', { name: '站内桌宠' });
+    await settings.click();
+    await dialog.getByRole('radio', { name: '静音' }).click();
+    await dialog.getByRole('radio', { name: '静音', checked: true }).waitFor();
+    await dialog.getByRole('button', { name: '关闭' }).click();
+    await pet.getByRole('button', { name: '桌宠', exact: true }).click();
+    await pet.getByText('你好。你可以按自己的安排查看和更新进度。').waitFor();
+    await settings.click();
+    await dialog.getByRole('radio', { name: '隐藏' }).click();
+    await dialog.getByRole('radio', { name: '隐藏', checked: true }).waitFor();
+    await dialog.getByRole('button', { name: '关闭' }).click();
+    await pet.waitFor({ state: 'hidden' });
+    await page.reload();
+    await settings.waitFor();
+    assert.equal(await pet.count(), 0);
+    await settings.click();
+    await dialog.getByRole('radio', { name: '隐藏', checked: true }).waitFor();
+    await dialog.getByRole('radio', { name: '开启' }).click();
+    await dialog.getByRole('radio', { name: '开启', checked: true }).waitFor();
+    await dialog.getByRole('button', { name: '关闭' }).click();
+    await pet.waitFor();
+    console.log('AC10 browser controls and preference persistence pass');
+    assert.equal(await pet.evaluate(panel => getComputedStyle(panel).transitionDuration), '0s');
+    for (const [width, columns] of [[1440, 4], [768, 2], [390, 1], [320, 1]]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(origin + '/#jobs');
+      await card.waitFor();
+      const actual = await page.locator('.cards').evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+      assert.equal(actual, columns, 'job card columns at ' + width);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, 'job board horizontal overflow at ' + width);
+      if ([1440, 390].includes(width)) await page.screenshot({ path: out + '/jobs-' + width + '.png', fullPage: true });
+      await page.getByRole('link', { name: '我的进度' }).click();
+      await page.locator('.applications').waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, 'progress horizontal overflow at ' + width);
+      if ([1440, 390].includes(width)) await page.screenshot({ path: out + '/progress-' + width + '.png', fullPage: true });
+    }
+    console.log('AC04 browser flow and AC13 layout/keyboard pass');
+  } finally {
+    await browser.close();
+  }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });

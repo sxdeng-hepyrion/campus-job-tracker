@@ -18,7 +18,7 @@
 
 ## 请求与响应
 
-- 职位详情直接返回职位对象，列表返回 { items, total, openCount }。sort 接受 newest 和 deadline，默认 newest，page 从 1 起。deadline 同值按稳定 ID 排序，无截止排末尾。当前页超出范围返回空 items 和正确 total。用户修改筛选或排序时页面回到第一页。
+- 职位详情直接返回职位对象，列表返回 { items, total, openCount, facets }。facets 提供全量职位可用的 cities、industries、cohorts 数组。sort 接受 newest 和 deadline，默认 newest，page 从 1 起。deadline 同值按稳定 ID 排序，无截止排末尾。当前页超出范围返回空 items 和正确 total。用户修改筛选或排序时页面回到第一页。
 - GET /applications 返回 { items, total, appliedCount }。total 为筛选后数量，appliedCount 为当前账号全部记录数量，按 updatedAt 降序、同值按 ID 排序。详情返回 { application, events }。POST 和 PATCH 返回 { application, care }，care 可为 null。已有同岗位记录返回其当前状态且 care 为 null。PUT /care/preferences 接收并返回 { mode }。
 - 创建和编辑的幂等键由客户端按一次提交产生，临时失败后保留原键重试。服务端按账号、HTTP 方法和资源路径追踪请求键和规范化参数。同键同参核对在版本校验之前，已提交重试不得重复推进版本或回放关怀。记录已删除时旧请求重放返回 404。读取或写入个人数据的请求均检查会话。
 - PATCH 的 version 为正整数。DELETE 的 If-Match 采用双引号包裹的版本号，例如 "2"。缺失或无法解析的输入返回 422。冲突 409 用 VERSION_CONFLICT 或 IDEMPOTENCY_CONFLICT。其他失败使用 UNAUTHENTICATED、NOT_FOUND、VALIDATION_ERROR、RATE_LIMITED、SERVICE_UNAVAILABLE，对应设计中的状态码。个人响应携带 Cache-Control: no-store。

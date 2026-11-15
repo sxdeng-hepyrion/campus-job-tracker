@@ -11,7 +11,9 @@
     "start": "node --env-file-if-exists=.env server/index.js",
     "db:migrate": "node --env-file-if-exists=.env server/admin.js migrate",
     "db:seed": "node --env-file-if-exists=.env server/admin.js seed",
-    "db:import": "node --env-file-if-exists=.env server/admin.js import"
+    "db:import": "node --env-file-if-exists=.env server/admin.js import",
+    "test:integration": "node --env-file-if-exists=.env --test-isolation=none --test tests/integration.test.js",
+    "test:browser": "node tests/browser.cjs"
   },
   "dependencies": {
     "express": "5.2.1",
@@ -21,6 +23,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "5.2.0",
+    "playwright": "1.65.1",
     "vite": "7.3.5"
   }
 }

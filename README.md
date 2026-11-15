@@ -26,9 +26,9 @@ npm run dev:api
 
 ## 职位导入和数据库运维
 
-演示职位需要显式执行 `npm run db:seed`，界面上会标记为演示。真实职位通过 `npm run db:import -- <文件路径>` 导入。同一来源及来源记录 ID 可重复导入以更新岗位，同时保留原岗位 ID 和个人投递关联。批次校验失败会报告原因并回滚。
+执行 `npm run db:seed` 可导入或更新 1,208 条演示职位，覆盖多行业、城市、届别和招聘状态，界面均标记为「演示」。演示日期相对运行日生成，重复执行会保留已有岗位 ID 和投递关联。真实职位通过 `npm run db:import -- <文件路径>` 导入，批次校验失败会报告原因并回滚。
 
-导入文件为 UTF-8 JSON 数组。每条包含 `sourceSystem`、`sourceId`、`company`、`title`、`cities`（至少一个城市）、`industry`、`cohort`、`sourceName` 及 HTTP(S) `sourceUrl`。可选 `startsAt` 和 `deadline` 接收 YYYY-MM-DD 或带时区的 ISO 8601 时间戳。长期开放用 `longOpen: true` 且省略截止时间。
+导入文件为 UTF-8 JSON 数组。每条包含 `sourceSystem`、`sourceId`、`company`、`title`、`cities`（至少一个城市）、`industry`、`cohort`、`sourceName` 及 HTTP(S) `sourceUrl`。可选 `description` 提供最多 2,000 字符的职位说明。可选 `startsAt` 和 `deadline` 接收 YYYY-MM-DD 或带时区的 ISO 8601 时间戳。长期开放用 `longOpen: true` 且省略截止时间。
 
 在升级前对目标库做备份。以下命令的连接串均替换为自己的库，恢复请选用单独的新建空库，验证成功后再切换应用连接。
 

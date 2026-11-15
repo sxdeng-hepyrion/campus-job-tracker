@@ -4,6 +4,7 @@ import { request, useResource, stages, jobStates, today, dateLabel, byId, safeLi
 import './style.css';
 
 const initial = { q: '', cities: [], industries: [], cohorts: [], hideClosed: true, sort: 'newest', page: 1 };
+const pageSize = 24;
 const modeLabels = { enabled: '开启', muted: '静音', hidden: '隐藏' };
 const getView = () => location.hash === '#progress' ? 'progress' : 'jobs';
 
@@ -61,13 +62,23 @@ function AuthForm({ onSuccess }) {
 
 function Board({ filters, setFilters, resource, appliedCount, showJob }) {
   const [keyword, setKeyword] = useState(filters.q);
+  const [allCities, setAllCities] = useState(false);
+  const results = useRef(null);
+  const cityToggle = useRef(null);
   const reset = () => { setKeyword(''); setFilters(initial); };
   const update = (key, value) => setFilters(previous => ({ ...previous, [key]: value, page: 1 }));
   const facets = useRef({});
   if (resource.data?.facets) facets.current = resource.data.facets;
   function toggle(key, item) {
     const selected = filters[key];
+    if (key === 'cities' && !allCities && selected.includes(item) && !facets.current.cities?.slice(0, 12).includes(item)) {
+      cityToggle.current?.focus();
+    }
     update(key, selected.includes(item) ? selected.filter(value => value !== item) : [...selected, item]);
+  }
+  function changePage(page) {
+    setFilters(previous => ({ ...previous, page }));
+    results.current?.focus();
   }
   return <>
     <div className="hero"><div className="wrap hero-content"><div><p>校招同行</p><h1>校招机会</h1></div>
@@ -80,15 +91,20 @@ function Board({ filters, setFilters, resource, appliedCount, showJob }) {
           <button className="primary">搜索</button>
         </form>
         <details className="filter-details" open={window.matchMedia('(min-width: 561px)').matches}><summary>筛选条件（已选 {filters.cities.length + filters.industries.length + filters.cohorts.length} 项）</summary>
-          {Object.entries({ cities: '城市', industries: '行业', cohorts: '届别' }).map(([key, label]) =>
-            <fieldset key={key}><legend>{label}</legend><div className="chips">
+          {Object.entries({ cities: '城市', industries: '行业', cohorts: '届别' }).map(([key, label]) => {
+            const options = facets.current[key] || [];
+            const compact = key === 'cities' && options.length > 12;
+            const visible = compact && !allCities ? options.slice(0, 12) : options;
+            return <fieldset key={key}><legend>{label}</legend><div className="chips">
               <button aria-pressed={!filters[key].length} onClick={() => update(key, [])}>不限</button>
-              {[...new Set([...(facets.current[key] || []), ...filters[key]])].map(item => <button key={item} aria-pressed={filters[key].includes(item)} onClick={() => toggle(key, item)}>{item}</button>)}
-            </div></fieldset>)}
+              {[...new Set([...visible, ...filters[key]])].map(item => <button key={item} aria-pressed={filters[key].includes(item)} onClick={() => toggle(key, item)}>{item}</button>)}
+              {compact && <button ref={cityToggle} aria-expanded={allCities} onClick={() => setAllCities(value => !value)}>{allCities ? '收起城市' : '更多城市'}</button>}
+            </div></fieldset>;
+          })}
         </details>
       </section>
       <div className="panel toolbar">
-        <h2 tabIndex="-1">职位列表 <small aria-live="polite">{resource.data ? resource.data.total + ' 个结果' : ''}</small></h2>
+        <h2 ref={results} tabIndex="-1">职位列表 <small aria-live="polite">{resource.data ? resource.data.total.toLocaleString('zh-CN') + ' 个结果' : ''}</small></h2>
         <div className="actions">
           <label className="inline"><input type="checkbox" checked={filters.hideClosed} onChange={event => update('hideClosed', event.target.checked)} />隐藏已截止</label>
           <select aria-label="排序" value={filters.sort} onChange={event => update('sort', event.target.value)}><option value="newest">最新录入</option><option value="deadline">截止从近到远</option></select>
@@ -100,11 +116,21 @@ function Board({ filters, setFilters, resource, appliedCount, showJob }) {
           <span className="badges"><span className={'badge ' + job.status}>{jobStates[job.status]}</span>{job.demo && <span className="badge">演示</span>}</span>
           <strong>{job.company}</strong><span className="job-title">{job.title}</span>
           <span className="muted">{job.cities.join('、')} · {job.cohort}</span>
-          <span className="deadline">{job.deadline ? '截止 ' + dateLabel(job.deadline) : '截止时间待确认'}</span>
+          <span className="deadline">{job.longOpen ? '长期开放' : job.status === 'upcoming' ? '开始 ' + dateLabel(job.startsAt) : job.deadline ? '截止 ' + dateLabel(job.deadline) : '截止时间待确认'}</span>
         </button>)}</div>
-        {total > 24 && <nav className="pagination" aria-label="职位分页"><button disabled={filters.page <= 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>上一页</button>
-          <span>第 {filters.page} / {Math.ceil(total / 24)} 页</span>
-          <button disabled={filters.page >= Math.ceil(total / 24)} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>下一页</button></nav>}
+        {total > pageSize && <nav className="pagination" aria-label="职位分页"><button disabled={filters.page <= 1} onClick={() => changePage(filters.page - 1)}>上一页</button>
+          <form className="page-jump" onSubmit={event => {
+            event.preventDefault();
+            const target = Number(new FormData(event.currentTarget).get('page'));
+            if (target !== filters.page) changePage(target);
+          }}>
+            <select name="page" aria-label="跳转到职位页" key={filters.page} defaultValue={filters.page}>
+              {Array.from({ length: Math.ceil(total / pageSize) }, (_, index) => <option key={index + 1} value={index + 1}>第 {index + 1} 页</option>)}
+            </select>
+            <button type="submit">跳转</button>
+          </form>
+          <button disabled={filters.page >= Math.ceil(total / pageSize)} onClick={() => changePage(filters.page + 1)}>下一页</button>
+          <small className="page-range">显示第 {(filters.page - 1) * pageSize + 1}–{Math.min(filters.page * pageSize, total)} 条，共 {total.toLocaleString('zh-CN')} 条</small></nav>}
       </> : <div className="notice"><p>{total ? '此页暂无职位。' : '没有符合条件的职位。'}</p><button onClick={reset}>重置筛选</button></div>}</Remote>
     </main>
   </>;
@@ -116,7 +142,8 @@ function JobDetail({ id, existing, record, openApplication }) {
     <div className="badges"><span className={'badge ' + job.status}>{jobStates[job.status]}</span>{job.demo && <span className="badge">演示</span>}</div>
     <h3>{job.title}</h3><p>{job.company}</p>
     <dl><dt>城市</dt><dd>{job.cities.join('、')}</dd><dt>行业</dt><dd>{job.industry}</dd><dt>届别</dt><dd>{job.cohort}</dd>
-      <dt>开始时间</dt><dd>{dateLabel(job.startsAt)}</dd><dt>截止时间</dt><dd>{dateLabel(job.deadline)}</dd><dt>来源</dt><dd>{job.sourceName}</dd></dl>
+      <dt>开始时间</dt><dd>{dateLabel(job.startsAt)}</dd><dt>截止时间</dt><dd>{job.longOpen ? '长期开放' : dateLabel(job.deadline)}</dd><dt>来源</dt><dd>{job.sourceName}</dd></dl>
+    {job.description && <p>{job.description}</p>}
     <div className="actions">{safeLink(job.sourceUrl) ? <a className="button" href={safeLink(job.sourceUrl)} target="_blank" rel="noopener noreferrer">前往招聘原站</a> : <span className="muted">暂无来源链接</span>}
     {existing ? <button className="primary" onClick={() => openApplication(existing.id)}>查看投递记录</button> : <button className="primary" onClick={() => record(job)}>记录已投递</button>}</div>
   </>}</Remote>;
@@ -269,7 +296,7 @@ function App() {
   const [petOpen, setPetOpen] = useState(false);
   const [message, setMessage] = useState('');
   const deliveryGate = useRef({ version: 0, mode: null });
-  const params = new URLSearchParams({ q: filters.q, sort: filters.sort, hideClosed: String(filters.hideClosed), page: String(filters.page) });
+  const params = new URLSearchParams({ q: filters.q, sort: filters.sort, hideClosed: String(filters.hideClosed), page: String(filters.page), pageSize: String(pageSize) });
   for (const key of ['cities', 'industries', 'cohorts']) for (const value of filters[key]) params.append(key, value);
   const jobs = useResource('/jobs?' + params);
   const allApplications = useResource(user ? '/applications' : null, revision);

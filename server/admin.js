@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { pool, transaction } from './db.js';
 import { boundary, cleanText, invalid, sourceUrl, today, validTime } from './domain.js';
+import { demoCatalog } from './demo-jobs.js';
 
 function normalize(row, demo) {
   if (!row || typeof row !== 'object') throw invalid('row');
@@ -23,6 +24,7 @@ function normalize(row, demo) {
       cohort: cleanText(row.cohort, 'cohort', 120),
       sourceName: cleanText(row.sourceName, 'sourceName', 120),
       sourceUrl: sourceUrl(row.sourceUrl, demo), demo, startsAt, deadline, longOpen,
+      description: cleanText(row.description ?? null, 'description', 2000, true),
     },
   };
 }
@@ -51,7 +53,7 @@ export async function importJobs(rows, { demo = false, now = new Date() } = {}) 
   return data.length;
 }
 
-function seed(now) {
+export function seed(now) {
   const day = (offset) => today(new Date(+now + offset * 86400000));
   const cohort = String(Number(day(0).slice(0, 4)) + 1) + '届';
   const samples = [
@@ -64,10 +66,11 @@ function seed(now) {
     ['wood-help','梧桐软件','客户成功专员',['南京','苏州'],'互联网',day(-2),day(18)],
     ['lake-qa','湖岸智能','测试开发工程师',['成都','重庆'],'科技',day(-2),day(14)],
   ];
-  return samples.map(([sourceId, company, title, cities, industry, startsAt, deadline, longOpen = false]) => ({
+  const fixtures = samples.map(([sourceId, company, title, cities, industry, startsAt, deadline, longOpen = false]) => ({
     sourceSystem: 'career-demo', sourceId, company, title, cities, industry, cohort, startsAt, deadline, longOpen,
     sourceName: '演示来源', sourceUrl: sourceId === 'star-web' ? 'https://example.org/' : null,
   }));
+  return [...fixtures, ...demoCatalog(now)];
 }
 
 async function main() {

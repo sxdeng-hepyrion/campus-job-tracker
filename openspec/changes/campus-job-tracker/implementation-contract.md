@@ -14,6 +14,8 @@
 
 职位 status 取 upcoming、open、closed、unknown。允许截止输入为日期或带偏移的时间戳，数据库及 API 保留原始精度。导入的长期开放需显式字段 longOpen，和有效截止互斥。已到有效截止优先判 closed，未来开始其次判 upcoming，其他按职位规格判定。精确时间已到截止即关闭。开始日期从北京时间当日 00:00 生效。
 
+职位可包含 description，长度最多 2,000 字符。详情将说明作为纯文本显示，既有职位可以省略。
+
 投递 stage 取 applied、assessment、interview、offer、rejected、withdrawn。创建总是 applied，version 从 1 起。事件 kind 为 created 或 stage_changed，创建时 fromStage 为 null。时间线按发生时间升序、同时间按稳定 ID 排序，字段编辑不会产生阶段事件。jobId 创建后不可变，关联岗位的公司和标题在创建时取岗位快照。手动记录可编辑公司和标题，两类记录均可编辑应用日期、备注和个人来源链接。无有效变更的编辑返回当前记录，版本和时间线保持原值。所有用户提交的文本按纯文本展示。
 
 ## 请求与响应

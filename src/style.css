@@ -64,7 +64,9 @@ button.job-card { display: flex; flex-direction: column; align-items: stretch; g
 .badge.closed, .badge.rejected { background: #ffece8; color: #8b3930; }
 .badge.upcoming, .badge.applied, .badge.assessment, .badge.interview { background: #e9eeff; color: #343b95; }
 .deadline { border-top: 1px solid var(--line); margin-top: auto; padding-top: 9px; font-size: .86rem; color: var(--muted); }
-.pagination { display: flex; gap: 10px; justify-content: center; margin-top: 16px; align-items: center; }
+.pagination { display: flex; gap: 8px; justify-content: center; margin-top: 16px; align-items: center; flex-wrap: wrap; }
+.page-jump { display: flex; gap: 8px; }
+.page-range { flex-basis: 100%; text-align: center; color: var(--muted); }
 .applications { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .applications button { width: 100%; display: flex; text-align: left; gap: 8px 24px; flex-wrap: wrap; justify-content: space-between; padding: 14px; }
 .applications button > span { min-width: 0; }

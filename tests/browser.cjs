@@ -17,7 +17,29 @@ async function run() {
     await page.goto(origin);
     const card = page.locator('.job-card').first();
     await card.waitFor();
+    const firstPage = await card.innerText();
+    await page.getByRole('button', { name: '下一页' }).click();
+    const jump = page.getByRole('combobox', { name: '跳转到职位页' });
+    await jump.waitFor();
+    assert.equal(await jump.inputValue(), '2');
+    assert.notEqual(await card.innerText(), firstPage);
+    await jump.selectOption('1');
+    assert.notEqual(await card.innerText(), firstPage);
+    await page.getByRole('button', { name: '跳转', exact: true }).click();
+    await card.waitFor();
+    assert.equal(await card.innerText(), firstPage);
     if (!await page.locator('.filter-details').evaluate(element => element.open)) await page.locator('.filter-details summary').click();
+    const moreCities = page.getByRole('button', { name: '更多城市', exact: true });
+    const lastCity = page.getByRole('button', { name: '青岛', exact: true });
+    await moreCities.click();
+    await lastCity.click();
+    await page.getByRole('button', { name: '收起城市', exact: true }).click();
+    await lastCity.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await moreCities.evaluate(element => element === document.activeElement), true);
+    if (!await page.getByRole('button', { name: '北京', exact: true }).isVisible()) {
+      await page.getByRole('button', { name: '更多城市' }).click();
+    }
     await page.getByRole('button', { name: '上海', exact: true }).click();
     await page.getByRole('button', { name: '北京', exact: true }).click();
     await page.getByRole('button', { name: '互联网', exact: true }).click();

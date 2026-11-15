@@ -24,7 +24,7 @@ test('PostgreSQL and HTTP acceptance', async (t) => {
     }
   });
   const { pool } = await import('../server/db.js');
-  const { importJobs } = await import('../server/admin.js');
+  const { importJobs, seed } = await import('../server/admin.js');
   const { createApp } = await import('../server/index.js');
   let clock = new Date('2030-06-15T23:59:00+08:00');
   const origin = 'http://localhost:5173';
@@ -196,5 +196,22 @@ test('PostgreSQL and HTTP acceptance', async (t) => {
     const responses = await Promise.all([enter(), enter(second)]);
     assert.deepEqual(responses.map(({ data }) => data.care?.kind).filter(Boolean), ['waiting']);
     assert.equal((await enter()).data.care, null);
+  });
+
+  await t.test('the full demo catalog paginates and keeps job IDs across refreshes', async () => {
+    const fixtures = seed(clock);
+    assert.equal(await importJobs(fixtures, { demo: true, now: clock }), 1208);
+    const first = await request(jobs + '?hideClosed=false');
+    const second = await request(jobs + '?hideClosed=false&page=2');
+    assert.equal(first.data.total, 1209);
+    assert.equal(first.data.items.length, 24);
+    assert.equal(second.data.items.length, 24);
+    assert.equal(new Set([...first.data.items, ...second.data.items].map(({ id }) => id)).size, 48);
+    const example = (await request(jobs + '?q=青屿互联')).data.items[0];
+    assert.ok(example.demo && example.description);
+    await importJobs(seed(new Date(+clock + 86400000)), { demo: true });
+    const existing = await request(jobs + '/' + example.id);
+    assert.equal(existing.data.id, example.id);
+    assert.equal((await request(jobs + '?hideClosed=false')).data.total, 1209);
   });
 });

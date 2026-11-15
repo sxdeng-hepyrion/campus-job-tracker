@@ -1,0 +1,192 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { pool, transaction } from './db.js';
+import { ApiError, applicationFields, asApplication, calendarDate, care, cleanText, invalid, missing, sourceUrl, stages, today, uuid } from './domain.js';
+import { requireUser } from './auth.js';
+
+const conflict = (code) => new ApiError(409, code, code === 'VERSION_CONFLICT' ? '记录已更新，请重新加载。' : '此次提交与先前请求不一致。');
+const writable = { company: 'company', title: 'title', sourceUrl: 'source_url', note: 'note', appliedOn: 'applied_on', stage: 'stage' };
+const owns = (object, key) => Object.hasOwn(object, key);
+function input(body, allowed) {
+  if (!body || Array.isArray(body) || typeof body !== 'object') throw invalid('body');
+  for (const key of Object.keys(body)) if (!allowed.includes(key)) throw invalid(key);
+}
+function appliedDate(value, now) {
+  if (!calendarDate(value) || value > today(now)) throw invalid('appliedOn');
+  return value;
+}
+function fields(body, now) {
+  const data = {};
+  for (const [key, column] of Object.entries(writable)) {
+    if (!owns(body, key)) continue;
+    const value = body[key];
+    switch (key) {
+      case 'company':
+      case 'title': data[column] = cleanText(value, key, 120); break;
+      case 'sourceUrl': data[column] = sourceUrl(value); break;
+      case 'note': data[column] = cleanText(value, key, 2000, true); break;
+      case 'appliedOn': data[column] = appliedDate(value, now); break;
+      case 'stage':
+        if (!stages.includes(value)) throw invalid(key);
+        data[column] = value;
+        break;
+    }
+  }
+  return data;
+}
+async function owned(db, req) {
+  if (!uuid(req.params.id)) throw missing();
+  const result = await db.query(`SELECT ${applicationFields} FROM applications WHERE id=$1 AND user_id=$2`, [req.params.id, req.user.id]);
+  if (!result.rowCount) throw missing();
+  return result.rows[0];
+}
+function checkVersion(row, version) {
+  if (!Number.isSafeInteger(version) || version < 1) throw invalid('version');
+  if (row.version !== version) throw conflict('VERSION_CONFLICT');
+}
+async function lockAccount(db, userId) {
+  await db.query('SELECT user_id FROM care_preferences WHERE user_id=$1 FOR UPDATE', [userId]);
+}
+async function write(req, res, now, normalized, run) {
+  const key = cleanText(req.get('Idempotency-Key'), 'Idempotency-Key', 128);
+  const operation = req.method + ' ' + req.path;
+  const fingerprint = createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+  const userId = req.user.id;
+  const result = await transaction(async (db) => {
+    await lockAccount(db, userId);
+    const params = [userId, operation, key];
+    await db.query('DELETE FROM idempotency WHERE user_id=$1 AND expires_at<=$2', [userId, now]);
+    const { rows: [prior] } = await db.query('SELECT * FROM idempotency WHERE user_id=$1 AND operation=$2 AND key=$3', params);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) throw conflict('IDEMPOTENCY_CONFLICT');
+      if (!prior.application_id) throw missing();
+      return { status: prior.status, body: prior.response };
+    }
+    const result = await run(db);
+    await db.query('INSERT INTO idempotency VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [...params, fingerprint, result.body.application.id, { ...result.body, care: null }, result.status, new Date(+now + 86400000)]);
+    return result;
+  });
+  res.status(result.status).json(result.body);
+}
+async function event(db, id, kind, from, to, now) {
+  const eventId = randomUUID();
+  await db.query('INSERT INTO application_events VALUES ($1,$2,$3,$4,$5,$6)', [eventId, id, kind, from, to, now]);
+  return eventId;
+}
+
+export function installApplications(router, clock) {
+  router.use('/applications', requireUser);
+  router.get('/applications', async (req, res) => {
+    const { stage } = req.query;
+    if (stage !== undefined && !stages.includes(stage)) throw invalid('stage');
+    const { rows } = await pool.query(`SELECT ${applicationFields} FROM applications WHERE user_id=$1 ORDER BY updated_at DESC,id`, [req.user.id]);
+    const items = rows.filter((row) => !stage || row.stage === stage).map(asApplication);
+    res.json({ items, total: items.length, appliedCount: rows.length });
+  });
+  router.get('/applications/:id', async (req, res) => {
+    const snapshot = await transaction(async (db) => {
+      await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const application = asApplication(await owned(db, req));
+      const { rows: events } = await db.query(
+        'SELECT id,kind,from_stage AS "fromStage",to_stage AS "toStage",occurred_at AS "occurredAt" FROM application_events WHERE application_id=$1 ORDER BY occurred_at,id',
+        [application.id]);
+      return { application, events };
+    });
+    res.json(snapshot);
+  });
+  router.post('/applications', async (req, res) => {
+    const now = clock();
+    const body = req.body;
+    input(body, ['jobId', 'appliedOn', 'company', 'title', 'sourceUrl', 'note']);
+    const linked = owns(body, 'jobId');
+    if (linked && !uuid(body.jobId)) throw invalid('jobId');
+    if (linked) input(body, ['jobId', 'appliedOn']);
+    const data = fields(body, now);
+    if (!owns(body, 'appliedOn')) throw invalid('appliedOn');
+    if (!linked && !data.company) throw invalid('company');
+    if (!linked && !data.title) throw invalid('title');
+    await write(req, res, now, { jobId: linked ? body.jobId : null, ...data }, async (db) => {
+      const userId = req.user.id;
+      const jobId = linked ? body.jobId : null;
+      if (linked) {
+        const { rows: [existing] } = await db.query(`SELECT ${applicationFields} FROM applications WHERE user_id=$1 AND job_id=$2`, [userId, jobId]);
+        if (existing) return { status: 200, body: { application: asApplication(existing), care: null } };
+        const { rows: [job] } = await db.query('SELECT data FROM jobs WHERE id=$1', [jobId]);
+        if (!job) throw missing();
+        Object.assign(data, { company: job.data.company, title: job.data.title, source_url: job.data.sourceUrl });
+      }
+      const id = randomUUID();
+      const { rows: [row] } = await db.query(
+        `INSERT INTO applications(id,user_id,job_id,company,title,source_url,note,applied_on,stage,created_at,updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'applied',$9,$9) RETURNING ${applicationFields}`,
+        [id, userId, jobId, data.company, data.title, data.source_url ?? null, data.note ?? null, data.applied_on, now]);
+      const key = await event(db, id, 'created', null, 'applied', now);
+      const message = await care(db, userId, now, () => ({ applicationId: id, key, kind: 'applied' }));
+      return { status: 201, body: { application: asApplication(row), care: message } };
+    });
+  });
+  router.patch('/applications/:id', async (req, res) => {
+    const now = clock();
+    input(req.body, [...Object.keys(writable), 'version']);
+    const data = fields(req.body, now);
+    await write(req, res, now, { ...data, version: req.body.version }, async (db) => {
+      const before = await owned(db, req);
+      checkVersion(before, req.body.version);
+      if (before.job_id && (owns(data, 'company') || owns(data, 'title'))) throw invalid(owns(data, 'company') ? 'company' : 'title');
+      const changes = Object.entries(data).filter(([key, value]) => before[key] !== value);
+      if (!changes.length) return { status: 200, body: { application: asApplication(before), care: null } };
+      const params = [before.id, now];
+      const setters = changes.map(([column, value]) => {
+        params.push(value);
+        return `${column}=$${params.length}`;
+      });
+      const { rows: [row] } = await db.query(
+        `UPDATE applications SET updated_at=$2,version=version+1,${setters.join(',')} WHERE id=$1 RETURNING ${applicationFields}`, params);
+      let message = null;
+      if (row.stage !== before.stage) {
+        const key = await event(db, row.id, 'stage_changed', before.stage, row.stage, now);
+        if (['rejected', 'offer'].includes(row.stage)) {
+          message = await care(db, req.user.id, now, () => ({ applicationId: row.id, key, kind: row.stage }));
+        }
+      }
+      return { status: 200, body: { application: asApplication(row), care: message } };
+    });
+  });
+  router.delete('/applications/:id', async (req, res) => {
+    await transaction(async (db) => {
+      await lockAccount(db, req.user.id);
+      const row = await owned(db, req);
+      const tag = req.get('If-Match');
+      checkVersion(row, /^"[1-9]\d*"$/.test(tag) ? Number(tag.slice(1, -1)) : NaN);
+      await db.query("UPDATE idempotency SET response='{}'::jsonb WHERE application_id=$1", [row.id]);
+      await db.query('DELETE FROM applications WHERE id=$1', [row.id]);
+    });
+    res.status(204).end();
+  });
+
+  router.use('/care', requireUser);
+  router.get('/care/preferences', async (req, res) => {
+    const { rows: [prefs] } = await pool.query('SELECT mode FROM care_preferences WHERE user_id=$1', [req.user.id]);
+    res.json(prefs);
+  });
+  router.put('/care/preferences', async (req, res) => {
+    input(req.body, ['mode']);
+    const { mode } = req.body;
+    if (!['enabled', 'muted', 'hidden'].includes(mode)) throw invalid('mode');
+    await pool.query('UPDATE care_preferences SET mode=$2 WHERE user_id=$1', [req.user.id, mode]);
+    res.json({ mode });
+  });
+  router.post('/care/waiting-check', async (req, res) => {
+    const now = clock();
+    const userId = req.user.id;
+    const message = await transaction((db) => care(db, userId, now, async () => {
+      const { rows: [row] } = await db.query(
+        `SELECT a.id FROM applications a WHERE a.user_id=$1 AND a.stage='applied' AND a.applied_on <= $2::date-7
+         AND NOT EXISTS (SELECT 1 FROM application_events e WHERE e.application_id=a.id AND e.kind='stage_changed')
+         AND NOT EXISTS (SELECT 1 FROM care_deliveries d WHERE d.dedupe_key='waiting:' || a.id::text)
+         ORDER BY a.applied_on,a.id LIMIT 1`, [userId, today(now)]);
+      return row && { applicationId: row.id, key: 'waiting:' + row.id, kind: 'waiting' };
+    }));
+    res.json({ care: message });
+  });
+}

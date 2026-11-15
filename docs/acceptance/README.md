@@ -19,3 +19,4 @@
 
 - 机会页 [1440 px](jobs-1440.png) · [390 px](jobs-390.png)
 - 进度页 [1440 px](progress-1440.png) · [390 px](progress-390.png)
+- 后续版本 [投递时间线](timeline.png) · [桌宠投递留言](companion.png)

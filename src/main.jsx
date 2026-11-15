@@ -200,6 +200,7 @@ function ApplicationForm({ job, record, onSave, onConflict }) {
 
 function ApplicationDetail({ id, revision, save, remove }) {
   const resource = useResource('/applications/' + byId(id), revision);
+  const editHeading = useRef(null);
   const [deleting, setDeleting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState(null);
@@ -214,11 +215,21 @@ function ApplicationDetail({ id, revision, save, remove }) {
   }
   return <Remote resource={resource}>{({ application, events }) => <>
     <h3>{application.company} · {application.title}</h3>
-    {safeLink(application.sourceUrl) && <a href={safeLink(application.sourceUrl)} target="_blank" rel="noopener noreferrer">查看投递来源</a>}
-    <ApplicationForm key={application.version} record={application} onSave={save} onConflict={resource.retry} />
-    <section className="timeline"><h3>进度时间线</h3>
-      <ol>{events.map(event => <li key={event.id}><span>{event.fromStage ? stages[event.fromStage] + ' → ' : ''}{stages[event.toStage]}</span><time dateTime={event.occurredAt}>{dateLabel(event.occurredAt)}</time></li>)}</ol>
+    <div className="actions">
+      <button type="button" onClick={() => editHeading.current?.focus()}>更新进度</button>
+      {safeLink(application.sourceUrl) && <a href={safeLink(application.sourceUrl)} target="_blank" rel="noopener noreferrer">查看投递来源</a>}
+    </div>
+    <section className="timeline" aria-labelledby="timeline-heading">
+      <div className="timeline-heading"><h3 id="timeline-heading">进度时间线</h3><span className={'badge ' + application.stage}>当前 · {stages[application.stage]}</span></div>
+      <p className="muted">实际投递日期 <time dateTime={application.appliedOn}>{dateLabel(application.appliedOn)}</time></p>
+      <ol>{events.map(event => <li key={event.id} className={'timeline-event ' + event.toStage}>
+        <div><strong>{event.kind === 'created' ? '记录投递' : stages[event.toStage]}</strong>
+          <time dateTime={event.occurredAt}>{dateLabel(event.occurredAt)}</time></div>
+        {event.fromStage && <p>由{stages[event.fromStage]}更新为{stages[event.toStage]}</p>}
+      </li>)}</ol>
     </section>
+    <h3 ref={editHeading} tabIndex="-1">更新投递记录</h3>
+    <ApplicationForm key={application.version} record={application} onSave={save} onConflict={resource.retry} />
     <div className="actions">{confirming ? <>
       <span>删除这条投递及其时间线？</span><button className="danger" disabled={deleting} onClick={() => erase(application)}>确认删除</button>
       <button disabled={deleting} onClick={() => { setError(null); setConfirming(false); }}>取消</button>
@@ -228,10 +239,26 @@ function ApplicationDetail({ id, revision, save, remove }) {
   </>}</Remote>;
 }
 
-function Progress({ user, auth, resource, stage, setStage, add, open }) {
+function StageOverview({ items, stage, setStage }) {
+  const counts = Object.fromEntries(Object.keys(stages).map(key => [key, 0]));
+  for (const item of items) counts[item.stage]++;
+  return <section className="panel stage-overview" aria-labelledby="overview-heading">
+    <h2 id="overview-heading">投递阶段分布 <small>共 {items.length} 条</small></h2>
+    <ul>{Object.entries(stages).map(([key, label]) => <li key={key}>
+      <button type="button" className={'stage-tile ' + key} aria-pressed={stage === key}
+        onClick={() => setStage(stage === key ? '' : key)}>
+        <span>{label}</span><strong>{counts[key]}</strong>
+        <span className="stage-track" aria-hidden="true"><span style={{ width: (items.length ? counts[key] / items.length * 100 : 0) + '%' }} /></span>
+      </button>
+    </li>)}</ul>
+  </section>;
+}
+
+function Progress({ user, auth, resource, overview, stage, setStage, add, open }) {
   return <><div className="hero"><div className="wrap hero-content"><div><p>校招同行</p><h1>我的进度</h1></div></div></div>
     <main className="wrap layout">
       {user ? <>
+        {overview && <StageOverview items={overview} stage={stage} setStage={setStage} />}
         <div className="panel toolbar"><h2 tabIndex="-1">投递记录 <small>{resource.data?.total ?? ''}</small></h2>
           <div className="actions"><select aria-label="筛选投递阶段" value={stage} onChange={event => setStage(event.target.value)}><option value="">全部阶段</option>
             {Object.entries(stages).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
@@ -246,14 +273,19 @@ function Progress({ user, auth, resource, stage, setStage, add, open }) {
     </main></>;
 }
 
-function Companion({ open, setOpen, care, closeCare }) {
-  return <aside className="pet" aria-label="站内桌宠">
-    <button className="pet-button" aria-expanded={open} aria-controls="pet-content" onClick={() => setOpen(!open)}>
-      <span aria-hidden="true" className="pet-face"><i /><i /></span><span>桌宠</span>
+function Companion({ open, setOpen, care, closeCare, guest, view }) {
+  const mood = care?.kind ?? (open ? 'hello' : 'idle');
+  const button = useRef(null);
+  return <aside className={'pet pet-' + mood} aria-label="站内桌宠">
+    <button ref={button} className="pet-button" aria-label="桌宠小团" aria-expanded={open} aria-controls="pet-content" onClick={() => open ? closeCare() : setOpen(true)}>
+      <span aria-hidden="true" className="pet-art"><span className="pet-ears" /><span className="pet-face"><i /><i /><b /></span></span>
+      <span className="pet-label"><strong>小团</strong><small>桌宠</small></span>
     </button>
     <div id="pet-content" hidden={!open} className="pet-content">
       {care ? <p role="status">{care.message}</p> : <p>你好。你可以按自己的安排查看和更新进度。</p>}
-      <button onClick={closeCare}>收起</button>
+      {guest && <p className="muted">登录并记录投递后，小团会根据进度给你留言。</p>}
+      <div className="actions">{view !== 'progress' && <a className="button" href="#progress">查看进度</a>}
+        <button onClick={() => { button.current?.focus(); closeCare(); }}>收起</button></div>
     </div>
   </aside>;
 }
@@ -282,6 +314,7 @@ function App() {
   const [filters, setFilters] = useState(initial);
   const [stage, setStage] = useState('');
   const [user, setUser] = useState(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [sessionError, setSessionError] = useState(null);
   const [revision, setRevision] = useState(0);
   const [modal, setModal] = useState(null);
@@ -316,7 +349,8 @@ function App() {
     setSessionError(null);
     request('/auth/me', { signal }).then(data => {
       if (!signal?.aborted) setUser(data.user ?? data);
-    }, error => { if (!signal?.aborted && error.status !== 401) setSessionError(error); });
+    }, error => { if (!signal?.aborted && error.status !== 401) setSessionError(error); })
+      .finally(() => { if (!signal?.aborted) setSessionReady(true); });
   }
   useEffect(() => {
     const controller = new AbortController();
@@ -393,9 +427,9 @@ function App() {
     </div></header>
     {sessionError && <div className="wrap notice"><span role="alert">暂时无法读取登录状态。</span> <button onClick={() => loadSession()}>重试</button></div>}
     <p className={message ? 'wrap flash' : 'sr-only'} role="status">{message}</p>
+    {sessionReady && !sessionError && !modal && (!user || (mode && mode !== 'hidden')) && <Companion open={petOpen} setOpen={setPetOpen} care={care} closeCare={clearPet} guest={!user} view={view} />}
     {view === 'jobs' ? <Board filters={filters} setFilters={setFilters} resource={jobs} appliedCount={allApplications.data?.appliedCount} showJob={openJob} />
-      : <Progress user={user} auth={() => auth()} resource={stage ? stageApplications : allApplications} stage={stage} setStage={setStage} add={() => navigateModal({ type: 'manual' })} open={openApplication} />}
-    {user && mode && mode !== 'hidden' && !modal && <Companion open={petOpen} setOpen={setPetOpen} care={care} closeCare={clearPet} />}
+      : <Progress user={user} auth={() => auth()} resource={stage ? stageApplications : allApplications} overview={allApplications.data?.items} stage={stage} setStage={setStage} add={() => navigateModal({ type: 'manual' })} open={openApplication} />}
     {modal && <Dialog title={titles[modal.type]} close={closeModal}>
       {modal.type === 'auth' && <AuthForm onSuccess={afterAuth} />}
       {modal.type === 'job' && <JobDetail id={modal.id} existing={existing} openApplication={openApplication} record={job => user ? navigateModal({ type: 'confirm', job }) : auth({ type: 'job', id: job.id })} />}

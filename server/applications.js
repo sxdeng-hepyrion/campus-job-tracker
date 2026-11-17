@@ -85,7 +85,8 @@ export function installApplications(router, clock) {
         UNION ALL
         SELECT e.id, (e.occurred_at AT TIME ZONE 'Asia/Shanghai')::date::text,
           'stage', NULL, e.to_stage, e.from_stage, e.occurred_at
-        FROM application_events e WHERE e.application_id=a.id AND e.kind='stage_changed'
+        FROM application_events e WHERE e.application_id=a.id
+          AND (e.kind='stage_changed' OR (e.kind='created' AND e.to_stage <> 'applied'))
         UNION ALL
         SELECT m.id, m.day::text, m.kind, m.title, NULL, NULL, m.created_at
         FROM application_timeline_entries m WHERE m.application_id=a.id
@@ -137,7 +138,7 @@ export function installApplications(router, clock) {
   router.post('/applications', async (req, res) => {
     const now = clock();
     const body = req.body;
-    input(body, ['jobId', 'appliedOn', 'company', 'title', 'sourceUrl', 'note']);
+    input(body, ['jobId', 'appliedOn', 'company', 'title', 'sourceUrl', 'note', 'stage']);
     const linked = owns(body, 'jobId');
     if (linked && !uuid(body.jobId)) throw invalid('jobId');
     if (linked) input(body, ['jobId', 'appliedOn']);
@@ -156,12 +157,14 @@ export function installApplications(router, clock) {
         Object.assign(data, { company: job.data.company, title: job.data.title, source_url: job.data.sourceUrl });
       }
       const id = randomUUID();
+      const stage = data.stage ?? 'applied';
       const { rows: [row] } = await db.query(
         `INSERT INTO applications(id,user_id,job_id,company,title,source_url,note,applied_on,stage,created_at,updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'applied',$9,$9) RETURNING ${applicationFields}`,
-        [id, userId, jobId, data.company, data.title, data.source_url ?? null, data.note ?? null, data.applied_on, now]);
-      const key = await event(db, id, 'created', null, 'applied', now);
-      const message = await care(db, userId, now, () => ({ applicationId: id, key, kind: 'applied' }));
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) RETURNING ${applicationFields}`,
+        [id, userId, jobId, data.company, data.title, data.source_url ?? null, data.note ?? null, data.applied_on, stage, now]);
+      const key = await event(db, id, 'created', null, stage, now);
+      const message = ['applied', 'offer', 'rejected'].includes(stage)
+        ? await care(db, userId, now, () => ({ applicationId: id, key, kind: stage })) : null;
       return { status: 201, body: { application: asApplication(row), care: message } };
     });
   });

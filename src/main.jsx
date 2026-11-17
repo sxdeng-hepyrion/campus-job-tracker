@@ -188,7 +188,7 @@ function ApplicationForm({ job, record, onSave, onConflict }) {
       <label>职位<input name="title" required maxLength={120} defaultValue={record?.title} /></label>
     </>}
     <label>实际投递日期<input type="date" name="appliedOn" required max={today()} defaultValue={record?.appliedOn || today()} /></label>
-    {record && <label>阶段<select name="stage" defaultValue={record.stage}>{Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+    {!job && <label>阶段<select name="stage" defaultValue={record?.stage ?? 'applied'}>{Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
     {!job && <>
       <label>来源链接（可选）<input name="sourceUrl" type="url" maxLength={2048} defaultValue={record?.sourceUrl || ''} /></label>
       <label>备注（可选）<textarea name="note" rows="3" maxLength={2000} defaultValue={record?.note || ''} /></label>
@@ -224,7 +224,7 @@ function ApplicationDetail({ id, revision, save, remove }) {
       <div className="timeline-heading"><h3 id="timeline-heading">进度时间线</h3><span className={'badge ' + application.stage}>当前 · {stages[application.stage]}</span></div>
       <p className="muted">实际投递日期 <time dateTime={application.appliedOn}>{dateLabel(application.appliedOn)}</time></p>
       <ol>{events.map(event => <li key={event.id} className={'timeline-event ' + event.toStage}>
-        <div><strong>{event.kind === 'created' ? '记录投递' : stages[event.toStage]}</strong>
+        <div><strong>{event.kind === 'created' ? (event.toStage === 'applied' ? '记录投递' : '补录 · ' + stages[event.toStage]) : stages[event.toStage]}</strong>
           <time dateTime={event.occurredAt}>{dateLabel(event.occurredAt)}</time></div>
         {event.fromStage && <p>由{stages[event.fromStage]}更新为{stages[event.toStage]}</p>}
       </li>)}</ol>
@@ -264,7 +264,7 @@ function Progress({ user, auth, resource, overview, revision, stage, setStage, a
         <div className="panel toolbar"><h2 tabIndex="-1">投递记录 <small>{resource.data?.total ?? ''}</small></h2>
           <div className="actions"><select aria-label="筛选投递阶段" value={stage} onChange={event => setStage(event.target.value)}><option value="">全部阶段</option>
             {Object.entries(stages).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-          </select><button className="primary" onClick={add}>手动添加</button></div>
+          </select><button className="primary" onClick={add}>手动添加或修改</button></div>
         </div>
         <Remote resource={resource}>{({ items }) => items.length ? <ul className="applications">
           {items.map(item => <li key={item.id}><button onClick={() => open(item.id)}><span><strong>{item.company}</strong><span className="job-title">{item.title}</span></span>
@@ -420,7 +420,7 @@ function App() {
     setMessage('已退出登录。');
   }
   const version = deliveryGate.current.version;
-  const titles = { auth: '账号登录', job: '职位详情', confirm: '记录已投递', application: '投递详情', manual: '添加投递记录', settings: '账号与桌宠设置' };
+  const titles = { auth: '账号登录', job: '职位详情', confirm: '记录已投递', application: '投递详情', manual: '手动添加或修改', settings: '账号与桌宠设置' };
   return <>
     <header className="top"><div className="wrap nav"><a className="brand" href="#jobs"><span className="brand-mark" aria-hidden="true">行</span>校招同行</a>
       <nav aria-label="主导航"><a href="#jobs" aria-current={view === 'jobs' ? 'page' : undefined}>校招机会</a>
@@ -436,7 +436,21 @@ function App() {
       {modal.type === 'auth' && <AuthForm onSuccess={afterAuth} />}
       {modal.type === 'job' && <JobDetail id={modal.id} existing={existing} openApplication={openApplication} record={job => user ? navigateModal({ type: 'confirm', job }) : auth({ type: 'job', id: job.id })} />}
       {modal.type === 'confirm' && <ApplicationForm job={modal.job} onSave={data => save(data, version)} />}
-      {modal.type === 'manual' && <ApplicationForm onSave={data => save(data, version)} />}
+      {modal.type === 'manual' && <>
+        {allApplications.data?.items.length > 0 && <form className="form" onSubmit={event => {
+          event.preventDefault();
+          const id = new FormData(event.currentTarget).get('existing');
+          if (id) openApplication(id);
+        }}>
+          <label>修改已有投递<select name="existing" defaultValue="" required>
+            <option value="">请选择记录</option>
+            {allApplications.data.items.map(item => <option key={item.id} value={item.id}>{item.company} · {item.title} · {stages[item.stage]} · {item.appliedOn}</option>)}
+          </select></label>
+          <div><button type="submit">打开已有记录</button></div>
+        </form>}
+        <h3>补录投递</h3>
+        <ApplicationForm onSave={data => save(data, version)} />
+      </>}
       {modal.type === 'application' && <ApplicationDetail id={modal.id} revision={revision} save={data => save(data, version)} remove={() => {
         setRevision(value => value + 1); clearPet(); if (activeModal.current === modal) closeModal(); setMessage('已删除投递记录。');
       }} />}

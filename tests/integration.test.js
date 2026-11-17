@@ -168,6 +168,27 @@ test('PostgreSQL and HTTP acceptance', async (t) => {
     assert.equal((await request(applications, { cookie })).data.appliedCount, 1);
   });
 
+  await t.test('assessment and interview rounds retain their own effective dates', async () => {
+    const cookie = await account('rounds');
+    const created = await request(applications, { method: 'POST', cookie, key: randomUUID(),
+      body: { company: '轮次验收', title: '研发', appliedOn: '2030-06-01' } });
+    const path = applications + '/' + created.data.application.id;
+    for (const [index, [stage, stageRound, stageOn]] of [
+      ['assessment', 1, '2030-06-02'], ['assessment', 2, '2030-06-03'],
+      ['interview', 1, '2030-06-04'], ['interview', 2, '2030-06-05'],
+      ['interview', 3, '2030-06-06'], ['offer', null, '2030-06-19'],
+    ].entries()) {
+      const result = await request(path, { method: 'PATCH', cookie, key: randomUUID(),
+        body: { version: index + 1, stage, stageRound, stageOn } });
+      assert.equal(result.status, 200, JSON.stringify(result.data));
+      assert.equal(result.data.application.stageRound, stageRound);
+    }
+    const detail = (await request(path, { cookie })).data;
+    assert.equal(detail.events.length, 7);
+    assert.deepEqual(detail.events.filter(event => event.toStage === 'interview').sort((a,b) => a.stageRound-b.stageRound).map(event => [event.stageRound, event.effectiveOn]),
+      [[1, '2030-06-04'], [2, '2030-06-05'], [3, '2030-06-06']]);
+  });
+
   await t.test('AC12: stable source identity and atomic invalid import', async () => {
     const update = { ...sample, title: '更新后的职位' };
     await importJobs([update], { demo: true });

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { request, useResource, stages, jobStates, today, dateLabel, byId, safeLink } from './api.js';
+import { request, useResource, stages, stageLabel, jobStates, today, dateLabel, byId, safeLink } from './api.js';
 import './style.css';
 import { ProgressCalendar } from './progress-calendar.jsx';
 
@@ -151,6 +151,7 @@ function JobDetail({ id, existing, record, openApplication }) {
 }
 
 function ApplicationForm({ job, record, onSave, onConflict }) {
+  const [selectedStage, setSelectedStage] = useState(record?.stage ?? 'applied');
   const [stageDay, setStageDay] = useState(record?.stageOn ?? today());
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -159,6 +160,7 @@ function ApplicationForm({ job, record, onSave, onConflict }) {
     event.preventDefault();
     if (pending.current?.inFlight) return;
     const body = Object.fromEntries(new FormData(event.currentTarget));
+    if (Object.hasOwn(body, 'stageRound')) body.stageRound = body.stageRound ? Number(body.stageRound) : null;
     if (job) body.jobId = job.id;
     if (record) body.version = record.version;
     for (const field of ['sourceUrl', 'note']) {
@@ -189,7 +191,8 @@ function ApplicationForm({ job, record, onSave, onConflict }) {
       <label>职位<input name="title" required maxLength={120} defaultValue={record?.title} /></label>
     </>}
     <label>实际投递日期<input type="date" name="appliedOn" required max={today()} defaultValue={record?.appliedOn || today()} /></label>
-    {!job && <label>阶段<select name="stage" defaultValue={record?.stage ?? 'applied'} onChange={() => setStageDay(today())}>{Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+    {!job && <label>阶段<select name="stage" value={selectedStage} onChange={event => { setSelectedStage(event.target.value); setStageDay(today()); }}>{Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+    {!job && ['interview', 'assessment'].includes(selectedStage) && <label>轮次（可选）<input type="number" name="stageRound" min="1" max="99" step="1" placeholder="未指定" defaultValue={record?.stageRound ?? ''} onChange={() => setStageDay(today())} /></label>}
     {!job && <label>状态日期<input type="date" name="stageOn" required value={stageDay} onChange={event => setStageDay(event.target.value)} /></label>}
     {!job && <>
       <label>来源链接（可选）<input name="sourceUrl" type="url" maxLength={2048} defaultValue={record?.sourceUrl || ''} /></label>
@@ -199,6 +202,33 @@ function ApplicationForm({ job, record, onSave, onConflict }) {
     <div className="actions"><button className="primary" disabled={busy}>{busy ? '正在保存…' : job ? '确认已投递' : '保存记录'}</button>
     {error?.status === 409 && onConflict && <button type="button" onClick={onConflict}>重新加载当前记录</button>}</div>
   </form>;
+}
+
+function ApplicationHistory({ application, events }) {
+  const entries = [...events];
+  if (!entries.some(event => event.kind === 'created' && event.toStage === 'applied' && event.effectiveOn === application.appliedOn)) {
+    entries.push({ id: 'actual-application', kind: 'actual_application', toStage: 'applied', effectiveOn: application.appliedOn });
+  }
+  const days = new Map();
+  for (const event of entries) {
+    const day = event.effectiveOn ?? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date(event.occurredAt));
+    if (!days.has(day)) days.set(day, []);
+    days.get(day).push(event);
+  }
+  const ordered = [...days].sort(([a], [b]) => a.localeCompare(b));
+  return <section className="timeline" aria-labelledby="timeline-heading">
+    <div className="timeline-heading"><h3 id="timeline-heading">进度时间线</h3><span className={'badge ' + application.stage}>当前 · {stageLabel(application.stage, application.stageRound)}</span></div>
+    <div className="calendar-scroll history-scroll" tabIndex={0} role="region" aria-label="按日期横向浏览完整投递历史">
+      <ol className="calendar-days history-days">{ordered.map(([day, dayEvents]) => <li key={day}>
+        <div className="calendar-entry-stack">{dayEvents.sort((a, b) => (a.occurredAt ?? '').localeCompare(b.occurredAt ?? '') || a.id.localeCompare(b.id)).map(event =>
+          <article className={'calendar-card calendar-' + event.toStage} key={event.id}>
+            <strong>{event.kind === 'actual_application' ? '实际投递' : stageLabel(event.toStage, event.stageRound)}</strong>
+            {event.fromStage && <p>由{stageLabel(event.fromStage)}更新为{stageLabel(event.toStage, event.stageRound)}</p>}
+          </article>)}</div>
+        <header><time dateTime={day}>{dateLabel(day)}</time></header>
+      </li>)}</ol>
+    </div>
+  </section>;
 }
 
 function ApplicationDetail({ id, revision, save, remove }) {
@@ -222,15 +252,7 @@ function ApplicationDetail({ id, revision, save, remove }) {
       <button type="button" onClick={() => editHeading.current?.focus()}>更新进度</button>
       {safeLink(application.sourceUrl) && <a href={safeLink(application.sourceUrl)} target="_blank" rel="noopener noreferrer">查看投递来源</a>}
     </div>
-    <section className="timeline" aria-labelledby="timeline-heading">
-      <div className="timeline-heading"><h3 id="timeline-heading">进度时间线</h3><span className={'badge ' + application.stage}>当前 · {stages[application.stage]}</span></div>
-      <p className="muted">实际投递日期 <time dateTime={application.appliedOn}>{dateLabel(application.appliedOn)}</time></p>
-      <ol>{events.map(event => <li key={event.id} className={'timeline-event ' + event.toStage}>
-        <div><strong>{event.kind === 'created' ? (event.toStage === 'applied' ? '记录投递' : '补录 · ' + stages[event.toStage]) : stages[event.toStage]}</strong>
-          <time dateTime={event.effectiveOn ?? event.occurredAt}>{dateLabel(event.effectiveOn ?? event.occurredAt)}</time></div>
-        {event.fromStage && <p>由{stages[event.fromStage]}更新为{stages[event.toStage]}</p>}
-      </li>)}</ol>
-    </section>
+    <ApplicationHistory application={application} events={events} />
     <h3 ref={editHeading} tabIndex="-1">更新投递记录</h3>
     <ApplicationForm key={application.version} record={application} onSave={save} onConflict={resource.retry} />
     <div className="actions">{confirming ? <>
@@ -270,7 +292,7 @@ function Progress({ user, auth, resource, overview, revision, stage, setStage, a
         </div>
         <Remote resource={resource}>{({ items }) => items.length ? <ul className="applications">
           {items.map(item => <li key={item.id}><button onClick={() => open(item.id)}><span><strong>{item.company}</strong><span className="job-title">{item.title}</span></span>
-            <span><span className={'badge ' + item.stage}>{stages[item.stage]}</span><time dateTime={item.stageOn}>状态日期 {dateLabel(item.stageOn)}</time></span></button></li>)}
+            <span><span className={'badge ' + item.stage}>{stageLabel(item.stage, item.stageRound)}</span><time dateTime={item.stageOn}>状态日期 {dateLabel(item.stageOn)}</time></span></button></li>)}
         </ul> : <div className="notice"><p>{stage ? '此阶段暂无投递记录。' : '还没有投递记录。你可以从职位详情记录，也可以手动添加。'}</p>
           <button onClick={stage ? () => setStage('') : add}>{stage ? '查看全部阶段' : '添加投递记录'}</button></div>}</Remote>
       </> : <div className="notice"><p>登录后记录并查看求职进度。</p><button className="primary" onClick={auth}>登录</button></div>}

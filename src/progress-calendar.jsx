@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { byId, request, stages, today, useResource } from './api.js';
+import { byId, request, stages, stageLabel, today, useResource } from './api.js';
 
-const label = entry => entry.title ?? (entry.kind === 'applied' ? '实际投递' : stages[entry.stage]);
+const label = entry => entry.kind === 'action' || entry.kind === 'status' ? entry.title : entry.kind === 'applied' ? '实际投递' : stageLabel(entry.stage, entry.stageRound);
 const priority = { offer: 0, interview: 1, assessment: 2, applied: 3, custom: 4, action: 5, rejected: 6, withdrawn: 7 };
 function group(entry) {
   if (entry.stage) return entry.stage;
@@ -101,8 +101,7 @@ export function ProgressCalendar({ applications, revision, open }) {
       <p className="calendar-summary">{items.length} 条记录 · {items.filter(item => item.kind === 'action' && item.day >= currentDay).length} 项今日及以后安排</p>
       <div ref={scroll} className="calendar-scroll" tabIndex={0} role="region" aria-label="按日期横向浏览">
         <ol className="calendar-days">{ordered.map(([day, entries]) => <li ref={day === currentDay ? todayColumn : null} className={day === currentDay ? 'calendar-today' : ''} key={day}>
-          <header><time dateTime={day}>{dayLabel.format(new Date(day + 'T00:00:00Z'))}</time> <small>{day === currentDay ? '今天' : day.slice(0, 4)}</small></header>
-          {entries.length === 0 && <p>暂无记录</p>}
+          <div className="calendar-entry-stack">{entries.length === 0 && <p>暂无记录</p>}
           {[...entries].sort((a, b) => priority[group(a)] - priority[group(b)] || a.company.localeCompare(b.company, 'zh-CN') || a.id.localeCompare(b.id)).map((item, index) => <article
             className={'calendar-card calendar-' + group(item)} style={{ '--card-shift': (index % 3) * 3 + '%' }} key={item.id + ':' + item.kind}>
             <strong>{label(item)}</strong>
@@ -110,7 +109,8 @@ export function ProgressCalendar({ applications, revision, open }) {
             <button className="calendar-job" onClick={() => open(item.applicationId)}>{item.company} · {item.jobTitle}</button>
             {['status', 'action'].includes(item.kind) && <button type="button" className="calendar-delete" disabled={pending}
               aria-label={'移除' + label(item)} onClick={() => void mutate('/applications/' + byId(item.applicationId) + '/timeline/' + byId(item.id), { method: 'DELETE' })}>移除</button>}
-          </article>)}
+          </article>)}</div>
+          <header><time dateTime={day}>{dayLabel.format(new Date(day + 'T00:00:00Z'))}</time> <small>{day === currentDay ? '今天' : day.slice(0, 4)}</small></header>
         </li>)}</ol>
       </div>
     </>}

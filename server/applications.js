@@ -4,7 +4,7 @@ import { ApiError, applicationFields, asApplication, calendarDate, care, cleanTe
 import { requireUser } from './auth.js';
 
 const conflict = (code) => new ApiError(409, code, code === 'VERSION_CONFLICT' ? '记录已更新，请重新加载。' : '此次提交与先前请求不一致。');
-const writable = { company: 'company', title: 'title', sourceUrl: 'source_url', note: 'note', appliedOn: 'applied_on', stageOn: 'stage_on', stage: 'stage' };
+const writable = { company: 'company', title: 'title', sourceUrl: 'source_url', note: 'note', appliedOn: 'applied_on', stageOn: 'stage_on', stage: 'stage', stageRound: 'stage_round' };
 const owns = (object, key) => Object.hasOwn(object, key);
 function input(body, allowed) {
   if (!body || Array.isArray(body) || typeof body !== 'object') throw invalid('body');
@@ -31,6 +31,10 @@ function fields(body, now) {
         break;
       case 'stage':
         if (!stages.includes(value)) throw invalid(key);
+        data[column] = value;
+        break;
+      case 'stageRound':
+        if (value !== null && (!Number.isInteger(value) || value < 1 || value > 2147483647)) throw invalid(key);
         data[column] = value;
         break;
     }
@@ -72,9 +76,9 @@ async function write(req, res, now, normalized, run) {
   });
   res.status(result.status).json(result.body);
 }
-async function event(db, id, kind, from, to, now, day) {
+async function event(db, id, kind, from, to, now, day, round) {
   const eventId = randomUUID();
-  await db.query('INSERT INTO application_events(id,application_id,kind,from_stage,to_stage,occurred_at,effective_on) VALUES ($1,$2,$3,$4,$5,$6,$7)', [eventId, id, kind, from, to, now, day]);
+  await db.query('INSERT INTO application_events(id,application_id,kind,from_stage,to_stage,occurred_at,effective_on,stage_round) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [eventId, id, kind, from, to, now, day, round ?? null]);
   return eventId;
 }
 
@@ -85,10 +89,10 @@ export function installApplications(router, clock) {
       SELECT a.id AS "applicationId", a.company, a.title AS "jobTitle", x.*
       FROM applications a CROSS JOIN LATERAL (
         SELECT a.id, a.stage_on::text AS day, 'stage' AS kind, NULL::text AS title,
-          a.stage AS stage, NULL::text AS "fromStage",
+          a.stage AS stage, NULL::text AS "fromStage", a.stage_round AS "stageRound",
           COALESCE((SELECT MAX(e.occurred_at) FROM application_events e WHERE e.application_id=a.id), a.created_at) AS "createdAt"
         UNION ALL
-        SELECT m.id, m.day::text, m.kind, m.title, NULL, NULL, m.created_at
+        SELECT m.id, m.day::text, m.kind, m.title, NULL, NULL, NULL::integer, m.created_at
         FROM application_timeline_entries m WHERE m.application_id=a.id
       ) x WHERE a.user_id=$1 ORDER BY x.day, x."createdAt", x.id`, [req.user.id]);
     res.json({ items: rows, today: today(clock()) });
@@ -129,7 +133,7 @@ export function installApplications(router, clock) {
       await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const application = asApplication(await owned(db, req));
       const { rows: events } = await db.query(
-        'SELECT id,kind,from_stage AS "fromStage",to_stage AS "toStage",occurred_at AS "occurredAt",effective_on::text AS "effectiveOn" FROM application_events WHERE application_id=$1 ORDER BY occurred_at,id',
+        'SELECT id,kind,from_stage AS "fromStage",to_stage AS "toStage",stage_round AS "stageRound",occurred_at AS "occurredAt",effective_on::text AS "effectiveOn" FROM application_events WHERE application_id=$1 ORDER BY occurred_at,id',
         [application.id]);
       return { application, events };
     });
@@ -138,7 +142,7 @@ export function installApplications(router, clock) {
   router.post('/applications', async (req, res) => {
     const now = clock();
     const body = req.body;
-    input(body, ['jobId', 'appliedOn', 'company', 'title', 'sourceUrl', 'note', 'stage', 'stageOn']);
+    input(body, ['jobId', 'appliedOn', 'company', 'title', 'sourceUrl', 'note', 'stage', 'stageOn', 'stageRound']);
     const linked = owns(body, 'jobId');
     if (linked && !uuid(body.jobId)) throw invalid('jobId');
     if (linked) input(body, ['jobId', 'appliedOn']);
@@ -146,6 +150,7 @@ export function installApplications(router, clock) {
     if (!owns(body, 'appliedOn')) throw invalid('appliedOn');
     if (!linked && !data.company) throw invalid('company');
     if (!linked && !data.title) throw invalid('title');
+    if (data.stage_round != null && !['assessment', 'interview'].includes(data.stage)) throw invalid('stageRound');
     data.stage_on ??= (data.stage ?? 'applied') === 'applied' ? data.applied_on : today(now);
     if (data.stage_on < data.applied_on) throw invalid('stageOn');
     await write(req, res, now, { jobId: linked ? body.jobId : null, ...data }, async (db) => {
@@ -161,10 +166,10 @@ export function installApplications(router, clock) {
       const id = randomUUID();
       const stage = data.stage ?? 'applied';
       const { rows: [row] } = await db.query(
-        `INSERT INTO applications(id,user_id,job_id,company,title,source_url,note,applied_on,stage,created_at,updated_at,stage_on)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11) RETURNING ${applicationFields}`,
-        [id, userId, jobId, data.company, data.title, data.source_url ?? null, data.note ?? null, data.applied_on, stage, now, data.stage_on]);
-      const key = await event(db, id, 'created', null, stage, now, data.stage_on);
+        `INSERT INTO applications(id,user_id,job_id,company,title,source_url,note,applied_on,stage,created_at,updated_at,stage_on,stage_round)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12) RETURNING ${applicationFields}`,
+        [id, userId, jobId, data.company, data.title, data.source_url ?? null, data.note ?? null, data.applied_on, stage, now, data.stage_on, data.stage_round ?? null]);
+      const key = await event(db, id, 'created', null, stage, now, data.stage_on, data.stage_round);
       const message = ['applied', 'offer', 'rejected'].includes(stage)
         ? await care(db, userId, now, () => ({ applicationId: id, key, kind: stage })) : null;
       return { status: 201, body: { application: asApplication(row), care: message } };
@@ -177,6 +182,9 @@ export function installApplications(router, clock) {
     await write(req, res, now, { ...data, version: req.body.version }, async (db) => {
       const before = await owned(db, req);
       checkVersion(before, req.body.version);
+      const targetStage = data.stage ?? before.stage;
+      if (data.stage && data.stage !== before.stage && !owns(data, 'stage_round')) data.stage_round = null;
+      if (data.stage_round != null && !['assessment', 'interview'].includes(targetStage)) throw invalid('stageRound');
       if (data.stage && data.stage !== before.stage && !owns(data, 'stage_on')) data.stage_on = today(now);
       if ((data.stage_on ?? before.stage_on) < (data.applied_on ?? before.applied_on)) throw invalid('stageOn');
       if (before.job_id && (owns(data, 'company') || owns(data, 'title'))) throw invalid(owns(data, 'company') ? 'company' : 'title');
@@ -190,8 +198,8 @@ export function installApplications(router, clock) {
       const { rows: [row] } = await db.query(
         `UPDATE applications SET updated_at=$2,version=version+1,${setters.join(',')} WHERE id=$1 RETURNING ${applicationFields}`, params);
       let message = null;
-      if (row.stage !== before.stage || data.stage_on && data.stage_on !== before.stage_on) {
-        const key = await event(db, row.id, 'stage_changed', before.stage, row.stage, now, data.stage_on ?? before.stage_on);
+      if (row.stage !== before.stage || row.stage_round !== before.stage_round || data.stage_on && data.stage_on !== before.stage_on) {
+        const key = await event(db, row.id, 'stage_changed', before.stage, row.stage, now, data.stage_on ?? before.stage_on, row.stage_round);
         if (row.stage !== before.stage && ['rejected', 'offer'].includes(row.stage)) {
           message = await care(db, req.user.id, now, () => ({ applicationId: row.id, key, kind: row.stage }));
         }

@@ -50,7 +50,8 @@ export function asApplication(row) {
   return {
     id: row.id, jobId: row.job_id, company: row.company, title: row.title,
     sourceUrl: row.source_url, note: row.note, appliedOn: row.applied_on,
-      stage: row.stage, stageOn: row.stage_on, version: row.version, createdAt: row.created_at, updatedAt: row.updated_at,
+    stage: row.stage, stageOn: row.stage_on, stageRound: row.stage_round ?? null,
+    version: row.version, createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
 export const applicationFields = '*, applied_on::text AS applied_on, stage_on::text AS stage_on';

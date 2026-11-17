@@ -56,3 +56,8 @@ UPDATE applications a SET stage_on = CASE WHEN stage='applied' THEN applied_on
 ALTER TABLE applications ALTER COLUMN stage_on SET NOT NULL;
 ALTER TABLE application_events ADD COLUMN IF NOT EXISTS effective_on date;
 UPDATE application_events SET effective_on=(occurred_at AT TIME ZONE 'Asia/Shanghai')::date WHERE effective_on IS NULL;
+
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS stage_round integer
+  CHECK (stage_round IS NULL OR (stage_round > 0 AND stage IN ('assessment', 'interview')));
+ALTER TABLE application_events ADD COLUMN IF NOT EXISTS stage_round integer
+  CHECK (stage_round IS NULL OR (stage_round > 0 AND to_stage IN ('assessment', 'interview')));

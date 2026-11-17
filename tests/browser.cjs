@@ -103,13 +103,18 @@ async function run() {
     await dialog.getByRole('button', { name: '更新进度' }).click();
     assert.equal(await dialog.getByRole('heading', { name: '更新投递记录' }).evaluate(element => element === document.activeElement), true);
     await dialog.getByLabel('阶段').selectOption('interview');
+    await dialog.getByLabel('轮次（可选）', { exact: true }).fill('2');
     await dialog.getByRole('button', { name: '保存记录' }).click();
     await dialog.waitFor({ state: 'hidden' });
     await overview.getByRole('button', { name: /面试 1/ }).click();
     await page.locator('.applications button').first().click();
     const timeline = dialog.getByRole('region', { name: '进度时间线' });
-    await timeline.getByText('由已投递更新为面试').waitFor();
-    assert.equal(await timeline.locator('li').count(), 2);
+    await timeline.getByText('由已投递更新为面试第2轮').waitFor();
+    assert.equal(await timeline.locator('article').count(), 2);
+    assert.equal(await timeline.locator('li').first().evaluate(column => {
+      const cards = column.querySelector('.calendar-entry-stack').getBoundingClientRect();
+      return column.querySelector('header').getBoundingClientRect().top >= cards.bottom;
+    }), true);
     await page.screenshot({ path: out + '/timeline.png', fullPage: false });
     await page.keyboard.press('Escape');
     const calendar = page.getByRole('region', { name: '求职时间线' });

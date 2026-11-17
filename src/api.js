@@ -34,6 +34,8 @@ export const stages = {
   applied: '已投递', assessment: '笔试或测评', interview: '面试',
   offer: 'Offer', rejected: '未通过', withdrawn: '已撤回'
 };
+export const stageLabel = (stage, round) => ['assessment', 'interview'].includes(stage) && round
+  ? (stage === 'interview' ? '面试' : '笔试') + '第' + round + '轮' : stages[stage];
 export const jobStates = { open: '招聘开放', closed: '已截止', upcoming: '未开始', unknown: '时间待确认' };
 const timeZone = 'Asia/Shanghai';
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone }).format(new Date());

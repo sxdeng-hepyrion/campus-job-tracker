@@ -11,6 +11,7 @@ export function ProgressCalendar({ applications, revision, open }) {
   const [changes, setChanges] = useState(0);
   const data = useResource('/applications/timeline', revision + ':' + changes);
   const [form, setForm] = useState(false);
+  const [history, setHistory] = useState(false);
   const [kind, setKind] = useState('action');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -20,9 +21,15 @@ export function ProgressCalendar({ applications, revision, open }) {
   const latest = new Map();
   for (const item of items) {
     if (!days.has(item.day)) days.set(item.day, []);
-    days.get(item.day).push(item);
-    if (item.kind !== 'action') latest.set(item.applicationId, item);
+    if (item.kind !== 'action') {
+      const previous = latest.get(item.applicationId);
+      if (!previous || item.createdAt > previous.createdAt) latest.set(item.applicationId, item);
+    }
   }
+  for (const item of items) {
+    if (history || item.kind === 'action' || latest.get(item.applicationId) === item) days.get(item.day).push(item);
+  }
+  for (const [day, entries] of days) if (!entries.length && day !== currentDay) days.delete(day);
   const ordered = [...days].sort(([a], [b]) => a.localeCompare(b));
 
   async function mutate(path, options) {
@@ -48,7 +55,7 @@ export function ProgressCalendar({ applications, revision, open }) {
 
   return <section className="panel progress-calendar" aria-labelledby="calendar-title">
     <div className="calendar-heading">
-      <div><h2 id="calendar-title">求职时间线</h2><p>按日期从左到右浏览全部岗位记录和安排。</p></div>
+      <div><h2 id="calendar-title">求职时间线</h2><p>按最新状态的实际日期定位各岗位，同时显示日期安排。</p></div>
       {applications?.length > 0 && <button type="button" aria-expanded={form}
         onClick={() => { setError(''); setForm(value => !value); }}>{form ? '取消添加' : '添加状态或动作'}</button>}
     </div>
@@ -66,6 +73,7 @@ export function ProgressCalendar({ applications, revision, open }) {
     {data.loading && <p role="status">正在加载时间线…</p>}
     {data.error && <div role="alert">{data.error.message} <button onClick={data.retry}>重试</button></div>}
     {data.data && <>
+      <label className="inline"><input type="checkbox" checked={history} onChange={event => setHistory(event.target.checked)} />显示全部自定义状态记录</label>
       <p className="calendar-summary">{items.length} 条记录 · {items.filter(item => item.kind === 'action' && item.day >= currentDay).length} 项今日及以后安排</p>
       <div className="calendar-scroll" tabIndex={0} role="region" aria-label="按日期横向浏览">
         <ol className="calendar-days">{ordered.map(([day, entries]) => <li className={day === currentDay ? 'calendar-today' : ''} key={day}>

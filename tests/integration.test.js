@@ -116,17 +116,22 @@ test('PostgreSQL and HTTP acceptance', async (t) => {
     assert.equal((await request(custom, { method: 'POST', cookie: a, body: { day: '2030-06-14', kind: 'status', title: '等待 HR 回复' } })).status, 201);
     assert.equal((await request(custom, { method: 'POST', cookie: b, body: { day: '2030-06-19', kind: 'action', title: '面试' } })).status, 404);
     const timeline = (await request(applications + '/timeline', { cookie: a2 })).data.items;
-    assert.deepEqual(timeline.map(item => item.day), ['2030-06-14','2030-06-15','2030-06-15','2030-06-15','2030-06-19']);
+    assert.deepEqual(timeline.map(item => item.day), ['2030-06-14','2030-06-15','2030-06-19']);
     assert.deepEqual((await request(applications + '/timeline', { cookie: b })).data.items, []);
     assert.equal((await request(custom + '/' + entry.data.id, { method: 'DELETE', cookie: a })).status, 204);
+    const dated = await request(path, { method: 'PATCH', cookie: a, key: randomUUID(),
+      body: { version: 3, stage: 'offer', stageOn: '2030-06-14', appliedOn: '2030-06-10' } });
+    assert.equal(dated.data.application.stageOn, '2030-06-14');
+    const dates = (await request(applications + '/timeline', { cookie: a })).data.items;
+    assert.equal(dates.find(item => item.kind === 'stage').day, '2030-06-14');
     for (const method of ['GET', 'PATCH', 'DELETE']) {
-      const denied = await request(path, { method, cookie: b, version: 3, key: randomUUID(), body: method === 'PATCH' ? { version: 3, stage: 'offer' } : undefined });
+      const denied = await request(path, { method, cookie: b, version: 4, key: randomUUID(), body: method === 'PATCH' ? { version: 4, stage: 'offer' } : undefined });
       assert.equal(denied.status, 404);
     }
     await request('/api/v1/auth/logout', { method: 'POST', cookie: a2 });
     assert.equal((await request(applications, { cookie: a2 })).status, 401);
     assert.equal((await request(path, { cookie: a })).status, 200);
-    assert.equal((await request(path, { method: 'DELETE', cookie: a, version: 3 })).status, 204);
+    assert.equal((await request(path, { method: 'DELETE', cookie: a, version: 4 })).status, 204);
     assert.equal((await request(path, { cookie: a })).status, 404);
   });
 

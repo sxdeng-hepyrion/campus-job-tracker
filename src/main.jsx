@@ -151,6 +151,7 @@ function JobDetail({ id, existing, record, openApplication }) {
 }
 
 function ApplicationForm({ job, record, onSave, onConflict }) {
+  const [stageDay, setStageDay] = useState(record?.stageOn ?? today());
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(null);
@@ -188,7 +189,8 @@ function ApplicationForm({ job, record, onSave, onConflict }) {
       <label>职位<input name="title" required maxLength={120} defaultValue={record?.title} /></label>
     </>}
     <label>实际投递日期<input type="date" name="appliedOn" required max={today()} defaultValue={record?.appliedOn || today()} /></label>
-    {!job && <label>阶段<select name="stage" defaultValue={record?.stage ?? 'applied'}>{Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+    {!job && <label>阶段<select name="stage" defaultValue={record?.stage ?? 'applied'} onChange={() => setStageDay(today())}>{Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+    {!job && <label>该状态实际日期<input type="date" name="stageOn" required max={today()} value={stageDay} onChange={event => setStageDay(event.target.value)} /></label>}
     {!job && <>
       <label>来源链接（可选）<input name="sourceUrl" type="url" maxLength={2048} defaultValue={record?.sourceUrl || ''} /></label>
       <label>备注（可选）<textarea name="note" rows="3" maxLength={2000} defaultValue={record?.note || ''} /></label>
@@ -225,7 +227,7 @@ function ApplicationDetail({ id, revision, save, remove }) {
       <p className="muted">实际投递日期 <time dateTime={application.appliedOn}>{dateLabel(application.appliedOn)}</time></p>
       <ol>{events.map(event => <li key={event.id} className={'timeline-event ' + event.toStage}>
         <div><strong>{event.kind === 'created' ? (event.toStage === 'applied' ? '记录投递' : '补录 · ' + stages[event.toStage]) : stages[event.toStage]}</strong>
-          <time dateTime={event.occurredAt}>{dateLabel(event.occurredAt)}</time></div>
+          <time dateTime={event.effectiveOn ?? event.occurredAt}>{dateLabel(event.effectiveOn ?? event.occurredAt)}</time></div>
         {event.fromStage && <p>由{stages[event.fromStage]}更新为{stages[event.toStage]}</p>}
       </li>)}</ol>
     </section>
@@ -268,7 +270,7 @@ function Progress({ user, auth, resource, overview, revision, stage, setStage, a
         </div>
         <Remote resource={resource}>{({ items }) => items.length ? <ul className="applications">
           {items.map(item => <li key={item.id}><button onClick={() => open(item.id)}><span><strong>{item.company}</strong><span className="job-title">{item.title}</span></span>
-            <span><span className={'badge ' + item.stage}>{stages[item.stage]}</span><time dateTime={item.updatedAt}>更新于 {dateLabel(item.updatedAt)}</time></span></button></li>)}
+            <span><span className={'badge ' + item.stage}>{stages[item.stage]}</span><time dateTime={item.stageOn}>状态日期 {dateLabel(item.stageOn)}</time></span></button></li>)}
         </ul> : <div className="notice"><p>{stage ? '此阶段暂无投递记录。' : '还没有投递记录。你可以从职位详情记录，也可以手动添加。'}</p>
           <button onClick={stage ? () => setStage('') : add}>{stage ? '查看全部阶段' : '添加投递记录'}</button></div>}</Remote>
       </> : <div className="notice"><p>登录后记录并查看求职进度。</p><button className="primary" onClick={auth}>登录</button></div>}

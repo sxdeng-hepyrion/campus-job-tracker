@@ -48,3 +48,11 @@ CREATE TABLE IF NOT EXISTS application_timeline_entries (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS timeline_entries_application ON application_timeline_entries(application_id, day);
+
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS stage_on date;
+UPDATE applications a SET stage_on = CASE WHEN stage='applied' THEN applied_on
+  ELSE (COALESCE((SELECT occurred_at FROM application_events e WHERE e.application_id=a.id AND e.to_stage=a.stage
+    ORDER BY occurred_at DESC,id DESC LIMIT 1), a.created_at) AT TIME ZONE 'Asia/Shanghai')::date END WHERE stage_on IS NULL;
+ALTER TABLE applications ALTER COLUMN stage_on SET NOT NULL;
+ALTER TABLE application_events ADD COLUMN IF NOT EXISTS effective_on date;
+UPDATE application_events SET effective_on=(occurred_at AT TIME ZONE 'Asia/Shanghai')::date WHERE effective_on IS NULL;

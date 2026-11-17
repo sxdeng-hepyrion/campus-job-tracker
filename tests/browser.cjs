@@ -140,7 +140,7 @@ async function run() {
     await dialog.getByLabel('阶段').selectOption('interview');
     await dialog.getByRole('button', { name: '保存记录' }).click();
     await dialog.waitFor({ state: 'hidden' });
-    await calendar.getByText('原阶段：Offer').waitFor();
+    await calendar.getByText('补录验收公司 · 补录验收职位').waitFor();
     const settings = page.getByRole('button', { name: '设置', exact: true });
     await settings.click();
     await dialog.getByRole('radio', { name: '静音' }).click();

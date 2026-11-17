@@ -414,7 +414,13 @@ function App() {
   function openApplication(id) { navigateModal({ type: 'application', id }); }
   function openJob(id) { navigateModal({ type: 'job', id }); }
   function closeModal() { navigateModal(null); }
-  function afterAuth(data) {
+  async function afterAuth(data) {
+    try {
+      const preferences = await request('/care/preferences');
+      syncMode(preferences.mode);
+    } catch {
+      syncMode(null);
+    }
     setUser(data.user ?? data);
     setRevision(value => value + 1);
     if (activeModal.current === modal) {

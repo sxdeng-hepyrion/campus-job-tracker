@@ -76,6 +76,46 @@ async function event(db, id, kind, from, to, now) {
 
 export function installApplications(router, clock) {
   router.use('/applications', requireUser);
+  router.get('/applications/timeline', async (req, res) => {
+    const { rows } = await pool.query(`
+      SELECT a.id AS "applicationId", a.company, a.title AS "jobTitle", x.*
+      FROM applications a CROSS JOIN LATERAL (
+        SELECT a.id, a.applied_on::text AS day, 'applied' AS kind, NULL::text AS title,
+          NULL::text AS stage, NULL::text AS "fromStage", a.created_at AS "createdAt"
+        UNION ALL
+        SELECT e.id, (e.occurred_at AT TIME ZONE 'Asia/Shanghai')::date::text,
+          'stage', NULL, e.to_stage, e.from_stage, e.occurred_at
+        FROM application_events e WHERE e.application_id=a.id AND e.kind='stage_changed'
+        UNION ALL
+        SELECT m.id, m.day::text, m.kind, m.title, NULL, NULL, m.created_at
+        FROM application_timeline_entries m WHERE m.application_id=a.id
+      ) x WHERE a.user_id=$1 ORDER BY x.day, x."createdAt", x.id`, [req.user.id]);
+    res.json({ items: rows, today: today(clock()) });
+  });
+  router.post('/applications/:id/timeline', async (req, res) => {
+    input(req.body, ['day', 'kind', 'title']);
+    const { day, kind } = req.body;
+    if (!calendarDate(day) || (kind === 'status' && day > today(clock()))) throw invalid('day');
+    if (!['status', 'action'].includes(kind)) throw invalid('kind');
+    const title = cleanText(req.body.title, 'title', 120);
+    const row = await transaction(async db => {
+      const application = await owned(db, req);
+      const { rows } = await db.query(`INSERT INTO application_timeline_entries(id, application_id, day, kind, title)
+        SELECT $1, id, $2, $3, $4 FROM applications WHERE id=$5 AND user_id=$6 FOR KEY SHARE
+        RETURNING id`, [randomUUID(), day, kind, title, application.id, req.user.id]);
+      if (!rows.length) throw missing();
+      return rows[0];
+    });
+    res.status(201).json(row);
+  });
+  router.delete('/applications/:id/timeline/:entryId', async (req, res) => {
+    if (!uuid(req.params.id) || !uuid(req.params.entryId)) throw missing();
+    const result = await pool.query(`DELETE FROM application_timeline_entries m USING applications a
+      WHERE m.id=$1 AND m.application_id=a.id AND a.id=$2 AND a.user_id=$3`,
+    [req.params.entryId, req.params.id, req.user.id]);
+    if (!result.rowCount) throw missing();
+    res.status(204).end();
+  });
   router.get('/applications', async (req, res) => {
     const { stage } = req.query;
     if (stage !== undefined && !stages.includes(stage)) throw invalid('stage');

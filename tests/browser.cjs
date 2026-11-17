@@ -112,6 +112,19 @@ async function run() {
     assert.equal(await timeline.locator('li').count(), 2);
     await page.screenshot({ path: out + '/timeline.png', fullPage: false });
     await page.keyboard.press('Escape');
+    const calendar = page.getByRole('region', { name: '求职时间线' });
+    for (const [kind, day, title] of [['action', '2099-11-19', '参加面试'], ['status', '2020-11-17', '等待 HR 回复']]) {
+      await calendar.getByRole('button', { name: '添加状态或动作' }).click();
+      await calendar.getByLabel('类型').selectOption(kind);
+      await calendar.getByLabel('日期', { exact: true }).fill(day);
+      await calendar.getByLabel('名称').fill(title);
+      await calendar.getByRole('button', { name: '保存到时间线' }).click();
+      await calendar.getByText(title, { exact: true }).waitFor();
+    }
+    const dates = await calendar.locator('header time').evaluateAll(nodes => nodes.map(node => node.dateTime));
+    assert.deepEqual(dates, [...dates].sort());
+    await page.reload();
+    await calendar.getByText('参加面试', { exact: true }).waitFor();
     const settings = page.getByRole('button', { name: '设置', exact: true });
     await settings.click();
     await dialog.getByRole('radio', { name: '静音' }).click();

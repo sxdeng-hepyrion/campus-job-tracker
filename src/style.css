@@ -84,6 +84,22 @@ dialog dd { margin: 0; overflow-wrap: anywhere; }
 .form p, .error { margin: 0; }
 .error, button.danger { color: #8b2421; }
 .stage-overview { padding: 16px; }
+.progress-calendar { padding: 16px; min-width: 0; }
+.calendar-heading { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 10px; }
+.calendar-heading h2, .calendar-heading p { margin: 0; }
+.calendar-heading p, .calendar-summary { color: var(--muted); font-size: .88rem; margin-top: 4px; }
+.calendar-scroll { overflow-x: auto; padding: 5px 4px 12px; }
+.calendar-days { display: flex; list-style: none; margin: 0; padding: 0; width: max-content; min-width: 100%; border-top: 2px solid #d9ddf1; }
+.calendar-days > li { width: 208px; padding: 10px; border-inline-end: 1px solid var(--line); }
+.calendar-days header { font-weight: 700; padding-bottom: 8px; }
+.calendar-days small, .calendar-days p { color: var(--muted); font-size: .8rem; }
+.calendar-days .calendar-today { background: #f4f4ff; }
+.calendar-days article { display: grid; gap: 5px; margin-bottom: 8px; padding: 10px; background: white; border: 1px solid var(--line); border-radius: 9px; overflow-wrap: anywhere; }
+.calendar-job, .calendar-delete { text-align: left; font-size: .8rem; }
+.calendar-delete { justify-self: start; min-height: 32px; }
+.calendar-form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.calendar-form label { display: grid; gap: 4px; min-width: 0; max-width: 100%; }
+.calendar-form input, .calendar-form select { min-width: 0; max-width: 100%; }
 .stage-overview h2 { margin: 0 0 12px; font-size: 1.1rem; }
 .stage-overview small { margin-inline-start: 6px; font-weight: 400; color: var(--muted); }
 .stage-overview ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; list-style: none; margin: 0; padding: 0; }

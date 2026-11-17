@@ -38,3 +38,13 @@ CREATE TABLE IF NOT EXISTS idempotency (
 CREATE INDEX IF NOT EXISTS applications_user_updated ON applications(user_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS application_events_application ON application_events(application_id);
 CREATE INDEX IF NOT EXISTS sessions_expires ON sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS application_timeline_entries (
+  id uuid PRIMARY KEY,
+  application_id uuid NOT NULL REFERENCES applications ON DELETE CASCADE,
+  day date NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('status', 'action')),
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 120),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS timeline_entries_application ON application_timeline_entries(application_id, day);

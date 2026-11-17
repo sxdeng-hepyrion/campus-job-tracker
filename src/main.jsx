@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { request, useResource, stages, jobStates, today, dateLabel, byId, safeLink } from './api.js';
 import './style.css';
+import { ProgressCalendar } from './progress-calendar.jsx';
 
 const initial = { q: '', cities: [], industries: [], cohorts: [], hideClosed: true, sort: 'newest', page: 1 };
 const pageSize = 24;
@@ -254,10 +255,11 @@ function StageOverview({ items, stage, setStage }) {
   </section>;
 }
 
-function Progress({ user, auth, resource, overview, stage, setStage, add, open }) {
+function Progress({ user, auth, resource, overview, revision, stage, setStage, add, open }) {
   return <><div className="hero"><div className="wrap hero-content"><div><p>校招同行</p><h1>我的进度</h1></div></div></div>
     <main className="wrap layout">
       {user ? <>
+        <ProgressCalendar key={user.id} applications={overview} revision={revision} open={open} />
         {overview && <StageOverview items={overview} stage={stage} setStage={setStage} />}
         <div className="panel toolbar"><h2 tabIndex="-1">投递记录 <small>{resource.data?.total ?? ''}</small></h2>
           <div className="actions"><select aria-label="筛选投递阶段" value={stage} onChange={event => setStage(event.target.value)}><option value="">全部阶段</option>
@@ -429,7 +431,7 @@ function App() {
     <p className={message ? 'wrap flash' : 'sr-only'} role="status">{message}</p>
     {sessionReady && !sessionError && !modal && (!user || (mode && mode !== 'hidden')) && <Companion open={petOpen} setOpen={setPetOpen} care={care} closeCare={clearPet} guest={!user} view={view} />}
     {view === 'jobs' ? <Board filters={filters} setFilters={setFilters} resource={jobs} appliedCount={allApplications.data?.appliedCount} showJob={openJob} />
-      : <Progress user={user} auth={() => auth()} resource={stage ? stageApplications : allApplications} overview={allApplications.data?.items} stage={stage} setStage={setStage} add={() => navigateModal({ type: 'manual' })} open={openApplication} />}
+      : <Progress user={user} auth={() => auth()} resource={stage ? stageApplications : allApplications} overview={allApplications.data?.items} revision={revision} stage={stage} setStage={setStage} add={() => navigateModal({ type: 'manual' })} open={openApplication} />}
     {modal && <Dialog title={titles[modal.type]} close={closeModal}>
       {modal.type === 'auth' && <AuthForm onSuccess={afterAuth} />}
       {modal.type === 'job' && <JobDetail id={modal.id} existing={existing} openApplication={openApplication} record={job => user ? navigateModal({ type: 'confirm', job }) : auth({ type: 'job', id: job.id })} />}

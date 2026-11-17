@@ -110,6 +110,15 @@ test('PostgreSQL and HTTP acceptance', async (t) => {
       method: 'PATCH', cookie: a, key: randomUUID(), body: { version: 2, stage: 'applied' },
     })).status, 200);
     assert.equal((await request(path, { cookie: a2 })).data.events.length, 3);
+    const custom = path + '/timeline';
+    const entry = await request(custom, { method: 'POST', cookie: a, body: { day: '2030-06-19', kind: 'action', title: '参加面试' } });
+    assert.equal(entry.status, 201);
+    assert.equal((await request(custom, { method: 'POST', cookie: a, body: { day: '2030-06-14', kind: 'status', title: '等待 HR 回复' } })).status, 201);
+    assert.equal((await request(custom, { method: 'POST', cookie: b, body: { day: '2030-06-19', kind: 'action', title: '面试' } })).status, 404);
+    const timeline = (await request(applications + '/timeline', { cookie: a2 })).data.items;
+    assert.deepEqual(timeline.map(item => item.day), ['2030-06-14','2030-06-15','2030-06-15','2030-06-15','2030-06-19']);
+    assert.deepEqual((await request(applications + '/timeline', { cookie: b })).data.items, []);
+    assert.equal((await request(custom + '/' + entry.data.id, { method: 'DELETE', cookie: a })).status, 204);
     for (const method of ['GET', 'PATCH', 'DELETE']) {
       const denied = await request(path, { method, cookie: b, version: 3, key: randomUUID(), body: method === 'PATCH' ? { version: 3, stage: 'offer' } : undefined });
       assert.equal(denied.status, 404);

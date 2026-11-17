@@ -65,7 +65,7 @@ export function ProgressCalendar({ applications, revision, open }) {
       <label>类型<select name="kind" value={kind} onChange={event => setKind(event.target.value)}>
         <option value="action">日期动作</option><option value="status">自定义状态</option>
       </select></label>
-      <label>日期<input type="date" name="day" defaultValue={currentDay} max={kind === 'status' ? currentDay : undefined} required /></label>
+      <label>日期<input type="date" name="day" defaultValue={currentDay} required /></label>
       <label>名称<input name="title" maxLength={120} placeholder={kind === 'action' ? '例如：参加第二轮面试' : '例如：等待 HR 回复'} required /></label>
       <button className="primary" disabled={pending}>保存到时间线</button>
     </form>}

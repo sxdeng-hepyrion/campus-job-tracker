@@ -190,7 +190,7 @@ function ApplicationForm({ job, record, onSave, onConflict }) {
     </>}
     <label>实际投递日期<input type="date" name="appliedOn" required max={today()} defaultValue={record?.appliedOn || today()} /></label>
     {!job && <label>阶段<select name="stage" defaultValue={record?.stage ?? 'applied'} onChange={() => setStageDay(today())}>{Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
-    {!job && <label>该状态实际日期<input type="date" name="stageOn" required max={today()} value={stageDay} onChange={event => setStageDay(event.target.value)} /></label>}
+    {!job && <label>状态日期<input type="date" name="stageOn" required value={stageDay} onChange={event => setStageDay(event.target.value)} /></label>}
     {!job && <>
       <label>来源链接（可选）<input name="sourceUrl" type="url" maxLength={2048} defaultValue={record?.sourceUrl || ''} /></label>
       <label>备注（可选）<textarea name="note" rows="3" maxLength={2000} defaultValue={record?.note || ''} /></label>

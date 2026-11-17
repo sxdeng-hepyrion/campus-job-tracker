@@ -129,6 +129,7 @@ async function run() {
     await dialog.getByLabel('公司').fill('补录验收公司');
     await dialog.getByLabel('职位').fill('补录验收职位');
     await dialog.getByLabel('阶段').selectOption('offer');
+    await dialog.getByLabel('状态日期', { exact: true }).fill('2099-11-20');
     await dialog.getByRole('button', { name: '保存记录' }).click();
     await dialog.waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: '手动添加或修改' }).click();
@@ -137,6 +138,7 @@ async function run() {
     await existing.selectOption(await option.getAttribute('value'));
     await dialog.getByRole('button', { name: '打开已有记录' }).click();
     assert.equal(await dialog.getByLabel('阶段').inputValue(), 'offer');
+    assert.equal(await dialog.getByLabel('状态日期', { exact: true }).inputValue(), '2099-11-20');
     await dialog.getByLabel('阶段').selectOption('interview');
     await dialog.getByRole('button', { name: '保存记录' }).click();
     await dialog.waitFor({ state: 'hidden' });

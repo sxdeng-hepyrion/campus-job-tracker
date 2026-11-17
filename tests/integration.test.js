@@ -120,10 +120,12 @@ test('PostgreSQL and HTTP acceptance', async (t) => {
     assert.deepEqual((await request(applications + '/timeline', { cookie: b })).data.items, []);
     assert.equal((await request(custom + '/' + entry.data.id, { method: 'DELETE', cookie: a })).status, 204);
     const dated = await request(path, { method: 'PATCH', cookie: a, key: randomUUID(),
-      body: { version: 3, stage: 'offer', stageOn: '2030-06-14', appliedOn: '2030-06-10' } });
-    assert.equal(dated.data.application.stageOn, '2030-06-14');
+      body: { version: 3, stage: 'offer', stageOn: '2030-06-19', appliedOn: '2030-06-10' } });
+    assert.equal(dated.data.application.stageOn, '2030-06-19');
     const dates = (await request(applications + '/timeline', { cookie: a })).data.items;
-    assert.equal(dates.find(item => item.kind === 'stage').day, '2030-06-14');
+    assert.equal(dates.find(item => item.kind === 'stage').day, '2030-06-19');
+    assert.equal((await request(custom, { method: 'POST', cookie: a,
+      body: { day: '2030-06-20', kind: 'status', title: '等待面试结果' } })).status, 201);
     for (const method of ['GET', 'PATCH', 'DELETE']) {
       const denied = await request(path, { method, cookie: b, version: 4, key: randomUUID(), body: method === 'PATCH' ? { version: 4, stage: 'offer' } : undefined });
       assert.equal(denied.status, 404);

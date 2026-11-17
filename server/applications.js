@@ -26,7 +26,7 @@ function fields(body, now) {
       case 'note': data[column] = cleanText(value, key, 2000, true); break;
       case 'appliedOn': data[column] = appliedDate(value, now); break;
       case 'stageOn':
-        if (!calendarDate(value) || value > today(now)) throw invalid(key);
+        if (!calendarDate(value)) throw invalid(key);
         data[column] = value;
         break;
       case 'stage':
@@ -96,7 +96,7 @@ export function installApplications(router, clock) {
   router.post('/applications/:id/timeline', async (req, res) => {
     input(req.body, ['day', 'kind', 'title']);
     const { day, kind } = req.body;
-    if (!calendarDate(day) || (kind === 'status' && day > today(clock()))) throw invalid('day');
+    if (!calendarDate(day)) throw invalid('day');
     if (!['status', 'action'].includes(kind)) throw invalid('kind');
     const title = cleanText(req.body.title, 'title', 120);
     const row = await transaction(async db => {

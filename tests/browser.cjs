@@ -125,6 +125,13 @@ async function run() {
     assert.deepEqual(dates, [...dates].sort());
     await page.reload();
     await calendar.getByText('参加面试', { exact: true }).waitFor();
+    const axis = calendar.getByRole('region', { name: '按日期横向浏览' });
+    assert.equal(await axis.evaluate(element => {
+      const current = element.querySelector('.calendar-today');
+      return Math.abs(current.getBoundingClientRect().left - element.getBoundingClientRect().left) < 4;
+    }), true);
+    assert.equal(await calendar.getByText('阶段变化', { exact: true }).count(), 0);
+    await calendar.getByRole('button', { name: '回到今天' }).click();
     await page.getByRole('button', { name: '手动添加或修改' }).click();
     await dialog.getByLabel('公司').fill('补录验收公司');
     await dialog.getByLabel('职位').fill('补录验收职位');

@@ -1,8 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { byId, request, stages, today, useResource } from './api.js';
 
 const label = entry => entry.title ?? (entry.kind === 'applied' ? '实际投递' : stages[entry.stage]);
-const category = { applied: '投递', stage: '阶段变化', status: '自定义状态', action: '安排' };
+const priority = { offer: 0, interview: 1, assessment: 2, applied: 3, custom: 4, action: 5, rejected: 6, withdrawn: 7 };
+function group(entry) {
+  if (entry.stage) return entry.stage;
+  if (entry.kind === 'applied') return 'applied';
+  const title = entry.title?.toLowerCase() ?? '';
+  if (/未通过|拒绝/.test(title)) return 'rejected';
+  if (/撤回/.test(title)) return 'withdrawn';
+  if (/offer|录用/.test(title)) return 'offer';
+  if (/面试/.test(title)) return 'interview';
+  if (/笔试|测评/.test(title)) return 'assessment';
+  return entry.kind === 'action' ? 'action' : 'custom';
+}
 const dayLabel = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'UTC', month: 'numeric', day: 'numeric', weekday: 'short',
 });
@@ -15,6 +26,8 @@ export function ProgressCalendar({ applications, revision, open }) {
   const [kind, setKind] = useState('action');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const scroll = useRef(null);
+  const todayColumn = useRef(null);
   const items = data.data?.items ?? [];
   const currentDay = data.data?.today ?? today();
   const days = new Map([[currentDay, []]]);
@@ -31,6 +44,16 @@ export function ProgressCalendar({ applications, revision, open }) {
   }
   for (const [day, entries] of days) if (!entries.length && day !== currentDay) days.delete(day);
   const ordered = [...days].sort(([a], [b]) => a.localeCompare(b));
+  function goToday() {
+    if (scroll.current && todayColumn.current) {
+      scroll.current.scrollLeft = todayColumn.current.offsetLeft;
+    }
+  }
+  useEffect(() => {
+    if (data.data) {
+      goToday();
+    }
+  }, [data.data]);
 
   async function mutate(path, options) {
     setPending(true);
@@ -56,8 +79,9 @@ export function ProgressCalendar({ applications, revision, open }) {
   return <section className="panel progress-calendar" aria-labelledby="calendar-title">
     <div className="calendar-heading">
       <div><h2 id="calendar-title">求职时间线</h2><p>按最新状态的实际日期定位各岗位，同时显示日期安排。</p></div>
-      {applications?.length > 0 && <button type="button" aria-expanded={form}
-        onClick={() => { setError(''); setForm(value => !value); }}>{form ? '取消添加' : '添加状态或动作'}</button>}
+      <div className="actions"><button type="button" onClick={goToday}>回到今天</button>
+        {applications?.length > 0 && <button type="button" aria-expanded={form}
+          onClick={() => { setError(''); setForm(value => !value); }}>{form ? '取消添加' : '添加状态或动作'}</button>}</div>
     </div>
     {form && <form className="calendar-form" onSubmit={submit}>
       <label>关联投递<select name="application" required>{applications?.map(item =>
@@ -75,12 +99,12 @@ export function ProgressCalendar({ applications, revision, open }) {
     {data.data && <>
       <label className="inline"><input type="checkbox" checked={history} onChange={event => setHistory(event.target.checked)} />显示全部自定义状态记录</label>
       <p className="calendar-summary">{items.length} 条记录 · {items.filter(item => item.kind === 'action' && item.day >= currentDay).length} 项今日及以后安排</p>
-      <div className="calendar-scroll" tabIndex={0} role="region" aria-label="按日期横向浏览">
-        <ol className="calendar-days">{ordered.map(([day, entries]) => <li className={day === currentDay ? 'calendar-today' : ''} key={day}>
+      <div ref={scroll} className="calendar-scroll" tabIndex={0} role="region" aria-label="按日期横向浏览">
+        <ol className="calendar-days">{ordered.map(([day, entries]) => <li ref={day === currentDay ? todayColumn : null} className={day === currentDay ? 'calendar-today' : ''} key={day}>
           <header><time dateTime={day}>{dayLabel.format(new Date(day + 'T00:00:00Z'))}</time> <small>{day === currentDay ? '今天' : day.slice(0, 4)}</small></header>
           {entries.length === 0 && <p>暂无记录</p>}
-          {entries.map(item => <article key={item.id + ':' + item.kind}>
-            <small>{category[item.kind]}{latest.get(item.applicationId)?.id === item.id && ' · 最新状态'}</small>
+          {[...entries].sort((a, b) => priority[group(a)] - priority[group(b)] || a.company.localeCompare(b.company, 'zh-CN') || a.id.localeCompare(b.id)).map((item, index) => <article
+            className={'calendar-card calendar-' + group(item)} style={{ '--card-shift': (index % 3) * 3 + '%' }} key={item.id + ':' + item.kind}>
             <strong>{label(item)}</strong>
             {item.fromStage && <small>原阶段：{stages[item.fromStage]}</small>}
             <button className="calendar-job" onClick={() => open(item.applicationId)}>{item.company} · {item.jobTitle}</button>

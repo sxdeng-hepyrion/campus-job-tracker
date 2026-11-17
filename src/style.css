@@ -88,13 +88,25 @@ dialog dd { margin: 0; overflow-wrap: anywhere; }
 .calendar-heading { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 10px; }
 .calendar-heading h2, .calendar-heading p { margin: 0; }
 .calendar-heading p, .calendar-summary { color: var(--muted); font-size: .88rem; margin-top: 4px; }
-.calendar-scroll { overflow-x: auto; padding: 5px 4px 12px; }
-.calendar-days { display: flex; list-style: none; margin: 0; padding: 0; width: max-content; min-width: 100%; border-top: 2px solid #d9ddf1; }
-.calendar-days > li { width: 208px; padding: 10px; border-inline-end: 1px solid var(--line); }
-.calendar-days header { font-weight: 700; padding-bottom: 8px; }
+.calendar-scroll { position: relative; overflow-x: auto; padding: 8px 0 12px; }
+.calendar-days { display: flex; list-style: none; margin: 0; padding: 0; width: max-content; min-width: 100%; }
+.calendar-days::after { content: ''; width: max(0px, calc(100vw - 240px)); flex-shrink: 0; }
+.calendar-days > li { position: relative; width: 224px; flex-shrink: 0; padding: 20px 10px 10px; border-top: 2px solid #8792b5; border-inline-end: 1px solid var(--line); }
+.calendar-days > li::before { content: ''; position: absolute; top: -5px; left: 14px; height: 8px; width: 8px; border-radius: 50%; background: #8792b5; }
+.calendar-days header { font-weight: 700; padding-bottom: 14px; }
 .calendar-days small, .calendar-days p { color: var(--muted); font-size: .8rem; }
 .calendar-days .calendar-today { background: #f4f4ff; }
-.calendar-days article { display: grid; gap: 5px; margin-bottom: 8px; padding: 10px; background: white; border: 1px solid var(--line); border-radius: 9px; overflow-wrap: anywhere; }
+.calendar-days article { --card-color: #656d80; display: grid; gap: 5px; margin-bottom: 8px; padding: 10px; background: color-mix(in srgb, var(--card-color) calc(7% + var(--card-shift, 0%)), white); border: 1px solid color-mix(in srgb, var(--card-color) 28%, white); border-inline-start: 4px solid var(--card-color); border-radius: 9px; overflow-wrap: anywhere; }
+.calendar-days .calendar-offer { --card-color: #27815c; }
+.calendar-days .calendar-interview { --card-color: #5465c8; }
+.calendar-days .calendar-assessment { --card-color: #ae7523; }
+.calendar-days .calendar-applied { --card-color: #38869a; }
+.calendar-days .calendar-custom { --card-color: #8065a8; }
+.calendar-days .calendar-action { --card-color: #4b7e81; }
+.calendar-days .calendar-rejected, .calendar-days .calendar-withdrawn { --card-color: #858b95; color: #626875; }
+.calendar-days article > strong { color: #283044; }
+.calendar-days .calendar-rejected > strong, .calendar-days .calendar-withdrawn > strong { color: #626875; }
+.calendar-days .calendar-job { background: transparent; border-color: transparent; padding: 4px 0; color: inherit; }
 .calendar-job, .calendar-delete { text-align: left; font-size: .8rem; }
 .calendar-delete { justify-self: start; min-height: 32px; }
 .calendar-form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-block: 12px; }

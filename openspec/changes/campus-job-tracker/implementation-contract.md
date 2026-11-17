@@ -20,6 +20,8 @@
 
 投递和事件均返回可空的 stageRound，assessment、interview 支持正整数轮次。POST 和 PATCH 可传入 stageRound；同阶段省略时保留，切换阶段省略时清空。旧记录未知轮次保持 null。同阶段轮次变化会追加事件，每笔事件保留 effectiveOn 和该次 stageRound。状态日期通过 stageOn 传入。
 
+新增进展、纠错及移除接口采用[状态维护约定](status-editing.md)。详情历史按 effectiveOn 和递增 sequence 排序。纠错原位更新，基础资料编辑只同步实际投递起点，备注与链接编辑不创建阶段事件。旧 PATCH 接口继续接收阶段字段，新界面使用事件接口区分新增与纠错。
+
 ## 请求与响应
 
 - 职位详情直接返回职位对象，列表返回 { items, total, openCount, facets }。facets 提供全量职位可用的 cities、industries、cohorts 数组。sort 接受 newest 和 deadline，默认 newest，page 从 1 起。deadline 同值按稳定 ID 排序，无截止排末尾。当前页超出范围返回空 items 和正确 total。用户修改筛选或排序时页面回到第一页。

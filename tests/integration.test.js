@@ -189,6 +189,98 @@ test('PostgreSQL and HTTP acceptance', async (t) => {
       [[1, '2030-06-04'], [2, '2030-06-05'], [3, '2030-06-06']]);
   });
 
+  await t.test('history correction, historical entry, deletion, ownership and concurrent edits stay consistent', async () => {
+    const cookie = await account('history-editor');
+    const outsider = await account('history-outsider');
+    const created = await request(applications, { method: 'POST', cookie, key: randomUUID(),
+      body: { company: '历史纠错验收', title: '研发岗位', appliedOn: '2030-06-01' } });
+    const path = applications + '/' + created.data.application.id;
+    let application = created.data.application;
+    const detail = () => request(path, { cookie });
+    const writeEvent = async (method, suffix, fields) => {
+      const options = { method, cookie, key: randomUUID(), body: { version: application.version, ...fields } };
+      const result = await request(path + '/events' + suffix, options);
+      assert.equal(result.status >= 200 && result.status < 300, true, JSON.stringify(result.data));
+      application = result.data.application;
+      return { result, options };
+    };
+    const first = await writeEvent('POST', '', { stage: 'interview', stageOn: '2030-06-10', stageRound: 1 });
+    const afterFirst = (await detail()).data;
+    assert.equal(afterFirst.events.length, 2);
+    const interview = afterFirst.events.find(event => event.toStage === 'interview');
+    await writeEvent('POST', '', { stage: 'assessment', stageOn: '2030-06-05', stageRound: 1 });
+    assert.equal(application.stage, 'interview', 'historical backfill must not regress the latest date');
+    await writeEvent('POST', '', { stage: 'interview', stageOn: '2030-06-10', stageRound: 2 });
+    assert.equal(application.stageRound, 2);
+    assert.equal(application.stageOn, '2030-06-10');
+    const beforeCorrect = (await detail()).data;
+    const secondRound = beforeCorrect.events.find(event => event.stageRound === 2);
+    await writeEvent('PATCH', '/' + interview.id, { stage: 'interview', stageOn: '2030-06-09', stageRound: 1 });
+    assert.equal((await detail()).data.events.length, beforeCorrect.events.length);
+    assert.equal(application.stageRound, 2);
+    const noOpVersion = application.version;
+    await writeEvent('PATCH', '/' + interview.id, { stage: 'interview', stageOn: '2030-06-09', stageRound: 1 });
+    assert.equal(application.version, noOpVersion);
+    const deletion = await writeEvent('DELETE', '/' + secondRound.id, {});
+    assert.equal(application.stageRound, 1);
+    assert.equal(application.stageOn, '2030-06-09');
+    const repeated = await request(path + '/events/' + secondRound.id, deletion.options);
+    assert.equal(repeated.status, deletion.result.status);
+    assert.equal(repeated.data.application.version, application.version);
+    const baseEvent = (await detail()).data.events.find(event => event.kind === 'created');
+    assert.equal((await request(path + '/events/' + baseEvent.id, { method: 'PATCH', cookie, key: randomUUID(),
+      body: { version: application.version, stage: 'offer', stageOn: '2030-06-19', stageRound: null } })).status, 422);
+    assert.equal((await request(path + '/events/' + baseEvent.id, { method: 'DELETE', cookie, key: randomUUID(),
+      body: { version: application.version } })).status, 422);
+    assert.equal((await request(path + '/events/' + interview.id, { method: 'PATCH', cookie: outsider, key: randomUUID(),
+      body: { version: application.version, stage: 'offer', stageOn: '2030-06-19', stageRound: null } })).status, 404);
+    const note = await request(path, { method: 'PATCH', cookie, key: randomUUID(),
+      body: { version: application.version, note: '仅修改备注' } });
+    assert.equal(note.status, 200);
+    application = note.data.application;
+    assert.equal((await detail()).data.events.length, 3);
+    const invalidDate = await request(path, { method: 'PATCH', cookie, key: randomUUID(),
+      body: { version: application.version, appliedOn: '2030-06-08' } });
+    assert.equal(invalidDate.status, 422);
+    const movedStart = await request(path, { method: 'PATCH', cookie, key: randomUUID(),
+      body: { version: application.version, appliedOn: '2030-05-31' } });
+    assert.equal(movedStart.status, 200);
+    application = movedStart.data.application;
+    assert.equal((await detail()).data.events.find(event => event.kind === 'created').effectiveOn, '2030-05-31');
+    const events = (await detail()).data.events;
+    assert.ok(events.every(event => event.sequence !== undefined));
+    const outcomes = await Promise.all([1, 2].map(round => request(path + '/events', {
+      method: 'POST', cookie, key: randomUUID(), body: { version: application.version, stage: 'interview', stageOn: '2030-06-11', stageRound: round },
+    })));
+    assert.deepEqual(outcomes.map(response => response.status).sort(), [201, 409]);
+    await request(path + '/events', first.options);
+    assert.equal((await detail()).data.events.length, 4, 'replay of an old successful command must not append history');
+  });
+
+  await t.test('legacy later-stage creation migrates without losing the status date', async () => {
+    const cookie = await account('migration-owner');
+    const created = await request(applications, { method: 'POST', cookie, key: randomUUID(),
+      body: { company: '旧数据验收', title: '研发', appliedOn: '2030-06-01', stage: 'interview', stageOn: '2030-06-10', stageRound: 2 } });
+    const path = applications + '/' + created.data.application.id;
+    const old = (await request(path, { cookie })).data.events;
+    const originalProgress = old.find(event => event.toStage === 'interview');
+    await pool.query("DELETE FROM application_events WHERE application_id=$1 AND kind='created'", [created.data.application.id]);
+    await pool.query("UPDATE application_events SET kind='created' WHERE id=$1", [originalProgress.id]);
+    await pool.query("DELETE FROM schema_migrations WHERE name='separate-legacy-applied-origin'");
+    const migration = await readFile(new URL('../server/schema.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+    const migrated = (await request(path, { cookie })).data;
+    assert.equal(migrated.events.length, 2);
+    assert.equal(migrated.events.find(event => event.kind === 'created').effectiveOn, '2030-06-01');
+    assert.equal(migrated.events.find(event => event.id === originalProgress.id).effectiveOn, '2030-06-10');
+    const edited = await request(path, { method: 'PATCH', cookie, key: randomUUID(),
+      body: { version: migrated.application.version, appliedOn: '2030-06-02' } });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.data.application.stageOn, '2030-06-10');
+    await pool.query(migration);
+    assert.equal((await request(path, { cookie })).data.events.length, 2);
+  });
+
   await t.test('AC12: stable source identity and atomic invalid import', async () => {
     const update = { ...sample, title: '更新后的职位' };
     await importJobs([update], { demo: true });

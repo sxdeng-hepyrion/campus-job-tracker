@@ -82,6 +82,39 @@ async function event(db, id, kind, from, to, now, day, round) {
   return eventId;
 }
 
+function progressInput(body, now) {
+  const data = fields(body, now);
+  if (!owns(data, 'stage')) throw invalid('stage');
+  if (!owns(data, 'stage_on')) throw invalid('stageOn');
+  data.stage_round ??= null;
+  if (data.stage_round !== null && !['assessment', 'interview'].includes(data.stage)) throw invalid('stageRound');
+  return data;
+}
+
+async function validateEventDates(db, id, appliedOn) {
+  const result = await db.query("SELECT 1 FROM application_events WHERE application_id=$1 AND kind<>'created' AND effective_on<$2 LIMIT 1", [id, appliedOn]);
+  if (result.rowCount) throw invalid('appliedOn');
+}
+
+async function recompute(db, id, now) {
+  // Effective dates determine the current state. Sequence resolves same-day entries.
+  await db.query(`WITH ordered AS (
+    SELECT id, lag(to_stage) OVER (ORDER BY effective_on,sequence) AS previous
+    FROM application_events WHERE application_id=$1
+  ) UPDATE application_events e SET from_stage=ordered.previous FROM ordered WHERE e.id=ordered.id`, [id]);
+  const { rows: [latest] } = await db.query(
+    'SELECT * FROM application_events WHERE application_id=$1 ORDER BY effective_on DESC,sequence DESC LIMIT 1', [id]);
+  const { rows: [row] } = await db.query(
+    `UPDATE applications SET stage=$2,stage_on=$3,stage_round=$4,updated_at=$5,version=version+1
+     WHERE id=$1 RETURNING ${applicationFields}`, [id, latest.to_stage, latest.effective_on, latest.stage_round, now]);
+  return row;
+}
+
+async function progressCare(db, req, before, row, key, now) {
+  if (row.stage_on > today(now) || row.stage === before.stage || !['applied', 'offer', 'rejected'].includes(row.stage)) return null;
+  return care(db, req.user.id, now, () => ({ applicationId: row.id, key, kind: row.stage }));
+}
+
 export function installApplications(router, clock) {
   router.use('/applications', requireUser);
   router.get('/applications/timeline', async (req, res) => {
@@ -133,7 +166,7 @@ export function installApplications(router, clock) {
       await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const application = asApplication(await owned(db, req));
       const { rows: events } = await db.query(
-        'SELECT id,kind,from_stage AS "fromStage",to_stage AS "toStage",stage_round AS "stageRound",occurred_at AS "occurredAt",effective_on::text AS "effectiveOn" FROM application_events WHERE application_id=$1 ORDER BY occurred_at,id',
+        'SELECT id,kind,from_stage AS "fromStage",to_stage AS "toStage",stage_round AS "stageRound",sequence::float8 AS sequence,occurred_at AS "occurredAt",effective_on::text AS "effectiveOn" FROM application_events WHERE application_id=$1 ORDER BY effective_on,sequence',
         [application.id]);
       return { application, events };
     });
@@ -169,8 +202,11 @@ export function installApplications(router, clock) {
         `INSERT INTO applications(id,user_id,job_id,company,title,source_url,note,applied_on,stage,created_at,updated_at,stage_on,stage_round)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12) RETURNING ${applicationFields}`,
         [id, userId, jobId, data.company, data.title, data.source_url ?? null, data.note ?? null, data.applied_on, stage, now, data.stage_on, data.stage_round ?? null]);
-      const key = await event(db, id, 'created', null, stage, now, data.stage_on, data.stage_round);
-      const message = ['applied', 'offer', 'rejected'].includes(stage)
+      let key = await event(db, id, 'created', null, 'applied', now, data.applied_on, null);
+      if (stage !== 'applied' || data.stage_on !== data.applied_on) {
+        key = await event(db, id, 'stage_changed', 'applied', stage, now, data.stage_on, data.stage_round);
+      }
+      const message = data.stage_on <= today(now) && ['applied', 'offer', 'rejected'].includes(stage)
         ? await care(db, userId, now, () => ({ applicationId: id, key, kind: stage })) : null;
       return { status: 201, body: { application: asApplication(row), care: message } };
     });
@@ -185,28 +221,89 @@ export function installApplications(router, clock) {
       const targetStage = data.stage ?? before.stage;
       if (data.stage && data.stage !== before.stage && !owns(data, 'stage_round')) data.stage_round = null;
       if (data.stage_round != null && !['assessment', 'interview'].includes(targetStage)) throw invalid('stageRound');
-      if (data.stage && data.stage !== before.stage && !owns(data, 'stage_on')) data.stage_on = today(now);
-      if ((data.stage_on ?? before.stage_on) < (data.applied_on ?? before.applied_on)) throw invalid('stageOn');
-      if (before.job_id && (owns(data, 'company') || owns(data, 'title'))) throw invalid(owns(data, 'company') ? 'company' : 'title');
+      const stageChanged = targetStage !== before.stage || owns(data, 'stage_round') && data.stage_round !== before.stage_round;
+      if (stageChanged && !owns(data, 'stage_on')) data.stage_on = today(now);
+      const appliedOn = data.applied_on ?? before.applied_on;
+      if (owns(data, 'applied_on')) await validateEventDates(db, before.id, appliedOn);
+      const requestedProgress = stageChanged || owns(data, 'stage_on') && data.stage_on !== before.stage_on;
+      if (requestedProgress && (data.stage_on ?? before.stage_on) < appliedOn) throw invalid('stageOn');
       const changes = Object.entries(data).filter(([key, value]) => before[key] !== value);
       if (!changes.length) return { status: 200, body: { application: asApplication(before), care: null } };
-      const params = [before.id, now];
-      const setters = changes.map(([column, value]) => {
-        params.push(value);
-        return `${column}=$${params.length}`;
-      });
-      const { rows: [row] } = await db.query(
-        `UPDATE applications SET updated_at=$2,version=version+1,${setters.join(',')} WHERE id=$1 RETURNING ${applicationFields}`, params);
-      let message = null;
-      if (row.stage !== before.stage || row.stage_round !== before.stage_round || data.stage_on && data.stage_on !== before.stage_on) {
-        const key = await event(db, row.id, 'stage_changed', before.stage, row.stage, now, data.stage_on ?? before.stage_on, row.stage_round);
-        if (row.stage !== before.stage && ['rejected', 'offer'].includes(row.stage)) {
-          message = await care(db, req.user.id, now, () => ({ applicationId: row.id, key, kind: row.stage }));
-        }
+      const baseChanges = changes.filter(([key]) => !['stage', 'stage_on', 'stage_round'].includes(key));
+      if (baseChanges.length) {
+        const params = [before.id];
+        const setters = baseChanges.map(([column, value]) => {
+          params.push(value);
+          return column + '=$' + params.length;
+        });
+        await db.query('UPDATE applications SET ' + setters.join(',') + ' WHERE id=$1', params);
       }
+      if (owns(data, 'applied_on') && data.applied_on !== before.applied_on) {
+        await db.query("UPDATE application_events SET effective_on=$2 WHERE application_id=$1 AND kind='created'", [before.id, appliedOn]);
+      }
+      let key = null;
+      if (requestedProgress) {
+        key = await event(db, before.id, 'stage_changed', before.stage, targetStage, now,
+          data.stage_on ?? before.stage_on, owns(data, 'stage_round') ? data.stage_round : before.stage_round);
+      }
+      const row = await recompute(db, before.id, now);
+      const message = key ? await progressCare(db, req, before, row, key, now) : null;
       return { status: 200, body: { application: asApplication(row), care: message } };
     });
   });
+  router.post('/applications/:id/events', async (req, res) => {
+    const now = clock();
+    input(req.body, ['version', 'stage', 'stageOn', 'stageRound']);
+    const data = progressInput(req.body, now);
+    await write(req, res, now, { ...data, version: req.body.version }, async db => {
+      const before = await owned(db, req);
+      checkVersion(before, req.body.version);
+      if (data.stage_on < before.applied_on) throw invalid('stageOn');
+      if (data.stage === before.stage && data.stage_on === before.stage_on && data.stage_round === before.stage_round) {
+        return { status: 200, body: { application: asApplication(before), care: null } };
+      }
+      const duplicate = await db.query(`SELECT 1 FROM application_events WHERE application_id=$1
+        AND to_stage=$2 AND effective_on=$3 AND stage_round IS NOT DISTINCT FROM $4 LIMIT 1`,
+      [before.id, data.stage, data.stage_on, data.stage_round]);
+      if (duplicate.rowCount) return { status: 200, body: { application: asApplication(before), care: null } };
+      const key = await event(db, before.id, 'stage_changed', before.stage, data.stage, now, data.stage_on, data.stage_round);
+      const row = await recompute(db, before.id, now);
+      const message = await progressCare(db, req, before, row, key, now);
+      return { status: 201, body: { application: asApplication(row), care: message } };
+    });
+  });
+  async function changeEvent(req, res, remove) {
+    const now = clock();
+    input(req.body, remove ? ['version'] : ['version', 'stage', 'stageOn', 'stageRound']);
+    const data = remove ? {} : progressInput(req.body, now);
+    await write(req, res, now, { ...data, version: req.body.version }, async db => {
+      const before = await owned(db, req);
+      checkVersion(before, req.body.version);
+      if (!uuid(req.params.eventId)) throw missing();
+      const { rows: [existing] } = await db.query(
+        'SELECT *,effective_on::text AS effective_on FROM application_events WHERE id=$1 AND application_id=$2',
+        [req.params.eventId, before.id]);
+      if (!existing) throw missing();
+      if (!remove && existing.kind === 'created') {
+        throw new ApiError(422, 'VALIDATION_ERROR', '请在基础资料中修改实际投递日期。', { stageOn: '投递起点由实际投递日期维护' });
+      }
+      if (remove) {
+        if (existing.kind === 'created') throw invalid('eventId');
+        await db.query('DELETE FROM application_events WHERE id=$1', [existing.id]);
+      } else {
+        if (data.stage_on < before.applied_on) throw invalid('stageOn');
+        if (data.stage === existing.to_stage && data.stage_on === existing.effective_on && data.stage_round === existing.stage_round) {
+          return { status: 200, body: { application: asApplication(before), care: null } };
+        }
+        await db.query('UPDATE application_events SET to_stage=$2,effective_on=$3,stage_round=$4 WHERE id=$1',
+          [existing.id, data.stage, data.stage_on, data.stage_round]);
+      }
+      const row = await recompute(db, before.id, now);
+      return { status: 200, body: { application: asApplication(row), care: null } };
+    });
+  }
+  router.patch('/applications/:id/events/:eventId', (req, res) => changeEvent(req, res, false));
+  router.delete('/applications/:id/events/:eventId', (req, res) => changeEvent(req, res, true));
   router.delete('/applications/:id', async (req, res) => {
     await transaction(async (db) => {
       await lockAccount(db, req.user.id);

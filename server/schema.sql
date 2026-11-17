@@ -61,3 +61,66 @@ ALTER TABLE applications ADD COLUMN IF NOT EXISTS stage_round integer
   CHECK (stage_round IS NULL OR (stage_round > 0 AND stage IN ('assessment', 'interview')));
 ALTER TABLE application_events ADD COLUMN IF NOT EXISTS stage_round integer
   CHECK (stage_round IS NULL OR (stage_round > 0 AND to_stage IN ('assessment', 'interview')));
+
+CREATE SEQUENCE IF NOT EXISTS application_event_sequence;
+ALTER TABLE application_events ADD COLUMN IF NOT EXISTS sequence bigint;
+WITH ordered AS (
+  SELECT id, row_number() OVER (ORDER BY occurred_at,id) AS n
+  FROM application_events WHERE sequence IS NULL
+), base AS (SELECT COALESCE(MAX(sequence),0) AS n FROM application_events)
+UPDATE application_events e SET sequence=ordered.n+base.n
+FROM ordered,base WHERE e.id=ordered.id;
+SELECT setval('application_event_sequence', GREATEST(COALESCE(MAX(sequence),0),1),
+  COALESCE(MAX(sequence),0)>0) FROM application_events;
+ALTER TABLE application_events ALTER COLUMN sequence SET DEFAULT nextval('application_event_sequence');
+ALTER TABLE application_events ALTER COLUMN sequence SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS application_events_sequence ON application_events(sequence);
+
+-- Upgrade the original single-event model once. Later user corrections of the
+-- creation event remain valid and must not be rewritten by repeated migrations.
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now()
+);
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE name='separate-legacy-applied-origin') THEN
+    WITH legacy AS (
+      SELECT e.id, e.application_id, a.applied_on, a.created_at,
+        row_number() OVER (ORDER BY e.occurred_at,e.id) AS n
+      FROM application_events e JOIN applications a ON a.id=e.application_id
+      WHERE e.kind='created' AND (e.to_stage<>'applied' OR e.effective_on<>a.applied_on)
+    ), base AS (
+      SELECT LEAST(COALESCE(MIN(sequence),0),0) AS n FROM application_events
+    ), converted AS (
+      UPDATE application_events e SET kind='stage_changed'
+      FROM legacy WHERE e.id=legacy.id RETURNING e.id
+    )
+    INSERT INTO application_events
+      (id,application_id,kind,from_stage,to_stage,occurred_at,effective_on,stage_round,sequence)
+    SELECT gen_random_uuid(),legacy.application_id,'created',NULL,'applied',
+      legacy.created_at,legacy.applied_on,NULL,base.n-legacy.n
+    FROM legacy CROSS JOIN base JOIN converted ON converted.id=legacy.id;
+
+    WITH ordered AS (
+      SELECT id, lag(to_stage) OVER (PARTITION BY application_id ORDER BY effective_on,sequence) AS previous
+      FROM application_events
+    )
+    UPDATE application_events e SET from_stage=ordered.previous FROM ordered WHERE e.id=ordered.id;
+    INSERT INTO schema_migrations(name) VALUES ('separate-legacy-applied-origin');
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE name='chronological-current-state') THEN
+    WITH latest AS (
+      SELECT DISTINCT ON (application_id) application_id,to_stage,effective_on,stage_round
+      FROM application_events ORDER BY application_id,effective_on DESC,sequence DESC
+    )
+    UPDATE applications a SET stage=latest.to_stage,stage_on=latest.effective_on,
+      stage_round=latest.stage_round,version=a.version+1
+    FROM latest WHERE a.id=latest.application_id
+      AND (a.stage,a.stage_on,a.stage_round) IS DISTINCT FROM (latest.to_stage,latest.effective_on,latest.stage_round);
+    INSERT INTO schema_migrations(name) VALUES ('chronological-current-state');
+  END IF;
+END $$;

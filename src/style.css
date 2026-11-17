@@ -131,6 +131,10 @@ dialog dd { margin: 0; overflow-wrap: anywhere; }
 .timeline .history-days { list-style: none; margin: 14px 0 0; padding: 0; }
 .history-days::after { display: none; }
 .history-days p { font-size: .8rem; line-height: 1.5; }
+.editor-panel { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-block: 14px; }
+.editor-panel h3 { margin-bottom: 2px; }
+.current-stage { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; margin-block: 10px; padding: 12px; background: #e9eeff; border-radius: 8px; }
+.calendar-entry-stack .actions button { font-size: .8rem; min-height: 34px; }
 .timeline-event { position: relative; padding: 0 0 14px 17px; border-inline-start: 2px solid #d9ddf1; }
 .timeline-event:last-child { padding-bottom: 0; border-color: transparent; }
 .timeline-event::before { content: ''; position: absolute; inset-inline-start: -6px; top: .35em; width: 10px; height: 10px; background: var(--stage-color, #565bd3); border-radius: 50%; box-shadow: 0 0 0 3px #f7f8fd; }

@@ -10,7 +10,7 @@ export async function request(path, { method = 'GET', body, headers = {}, signal
   const data = await response.json().catch(() => null);
   if (response.ok && data) return data;
   const error = new Error(data?.error?.message || '暂时无法连接服务，请稍后重试。');
-  Object.assign(error, { status: response.status, code: data?.error?.code });
+  Object.assign(error, { status: response.status, code: data?.error?.code, fields: data?.error?.fields });
   throw error;
 }
 

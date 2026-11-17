@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { request, useResource, stages, stageLabel, jobStates, today, dateLabel, byId, safeLink } from './api.js';
 import './style.css';
+import { ApplicationDetail, StageFields, FieldError } from './application-detail.jsx';
 import { ProgressCalendar } from './progress-calendar.jsx';
 
 const initial = { q: '', cities: [], industries: [], cohorts: [], hideClosed: true, sort: 'newest', page: 1 };
@@ -150,119 +151,58 @@ function JobDetail({ id, existing, record, openApplication }) {
   </>}</Remote>;
 }
 
-function ApplicationForm({ job, record, onSave, onConflict }) {
-  const [selectedStage, setSelectedStage] = useState(record?.stage ?? 'applied');
-  const [stageDay, setStageDay] = useState(record?.stageOn ?? today());
+function ApplicationForm({ job, onSave }) {
+  const [draft, setDraft] = useState({
+    company: '', title: '', appliedOn: today(), sourceUrl: '', note: '',
+    stage: 'applied', stageRound: '', stageOn: today(), dateChosen: false
+  });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(null);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const field = key => ({ value: draft[key], onChange: event => setDraft(previous => ({ ...previous, [key]: event.target.value })) });
   async function submit(event) {
     event.preventDefault();
     if (pending.current?.inFlight) return;
-    const body = Object.fromEntries(new FormData(event.currentTarget));
-    if (Object.hasOwn(body, 'stageRound')) body.stageRound = body.stageRound ? Number(body.stageRound) : null;
-    if (job) body.jobId = job.id;
-    if (record) body.version = record.version;
-    for (const field of ['sourceUrl', 'note']) {
-      if (body[field] === '') {
-        if (record) body[field] = null;
-        else delete body[field];
-      }
-    }
+    const body = job ? { jobId: job.id, appliedOn: draft.appliedOn } : {
+      company: draft.company, title: draft.title, appliedOn: draft.appliedOn,
+      sourceUrl: draft.sourceUrl || null, note: draft.note || null,
+      stage: draft.stage, stageOn: draft.stageOn,
+      stageRound: ['interview', 'assessment'].includes(draft.stage) && draft.stageRound !== '' ? Number(draft.stageRound) : null
+    };
     const signature = JSON.stringify(body);
     const key = pending.current?.signature === signature ? pending.current.key : crypto.randomUUID();
     pending.current = { signature, key, inFlight: true };
     setBusy(true);
     setError(null);
     try {
-      const path = record ? '/applications/' + byId(record.id) : '/applications';
-      onSave(await request(path, { method: record ? 'PATCH' : 'POST', body, headers: { 'Idempotency-Key': key } }));
+      const data = await request('/applications', { method: 'POST', body, headers: { 'Idempotency-Key': key } });
+      onSave(data);
     } catch (failure) {
-      setError(failure);
+      if (mounted.current) setError(failure);
     } finally {
       pending.current.inFlight = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   return <form className="form" onSubmit={submit}>
     {job && <p className="subject">{job.company} · {job.title}</p>}
-    {!job && !record?.jobId && <>
-      <label>公司<input name="company" required maxLength={120} defaultValue={record?.company} /></label>
-      <label>职位<input name="title" required maxLength={120} defaultValue={record?.title} /></label>
-    </>}
-    <label>实际投递日期<input type="date" name="appliedOn" required max={today()} defaultValue={record?.appliedOn || today()} /></label>
-    {!job && <label>阶段<select name="stage" value={selectedStage} onChange={event => { setSelectedStage(event.target.value); setStageDay(today()); }}>{Object.entries(stages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
-    {!job && ['interview', 'assessment'].includes(selectedStage) && <label>轮次（可选）<input type="number" name="stageRound" min="1" max="99" step="1" placeholder="未指定" defaultValue={record?.stageRound ?? ''} onChange={() => setStageDay(today())} /></label>}
-    {!job && <label>状态日期<input type="date" name="stageOn" required value={stageDay} onChange={event => setStageDay(event.target.value)} /></label>}
     {!job && <>
-      <label>来源链接（可选）<input name="sourceUrl" type="url" maxLength={2048} defaultValue={record?.sourceUrl || ''} /></label>
-      <label>备注（可选）<textarea name="note" rows="3" maxLength={2000} defaultValue={record?.note || ''} /></label>
+      <label>公司<input name="company" required maxLength={120} {...field('company')} /><FieldError value={error?.fields?.company} /></label>
+      <label>职位<input name="title" required maxLength={120} {...field('title')} /><FieldError value={error?.fields?.title} /></label>
+    </>}
+    <label>实际投递日期<input type="date" name="appliedOn" required max={today()} {...field('appliedOn')} /><FieldError value={error?.fields?.appliedOn} /></label>
+    {!job && <>
+      <StageFields draft={draft} setDraft={setDraft} errors={error?.fields} minimum={draft.appliedOn} />
+      <label>来源链接（可选）<input name="sourceUrl" type="url" maxLength={2048} {...field('sourceUrl')} /><FieldError value={error?.fields?.sourceUrl} /></label>
+      <label>备注（可选）<textarea name="note" rows="3" maxLength={2000} {...field('note')} /><FieldError value={error?.fields?.note} /></label>
     </>}
     <FormError error={error} />
-    <div className="actions"><button className="primary" disabled={busy}>{busy ? '正在保存…' : job ? '确认已投递' : '保存记录'}</button>
-    {error?.status === 409 && onConflict && <button type="button" onClick={onConflict}>重新加载当前记录</button>}</div>
+    <button className="primary" disabled={busy}>{busy ? '正在保存…' : job ? '确认已投递' : '保存记录'}</button>
   </form>;
 }
 
-function ApplicationHistory({ application, events }) {
-  const entries = [...events];
-  if (!entries.some(event => event.kind === 'created' && event.toStage === 'applied' && event.effectiveOn === application.appliedOn)) {
-    entries.push({ id: 'actual-application', kind: 'actual_application', toStage: 'applied', effectiveOn: application.appliedOn });
-  }
-  const days = new Map();
-  for (const event of entries) {
-    const day = event.effectiveOn ?? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date(event.occurredAt));
-    if (!days.has(day)) days.set(day, []);
-    days.get(day).push(event);
-  }
-  const ordered = [...days].sort(([a], [b]) => a.localeCompare(b));
-  return <section className="timeline" aria-labelledby="timeline-heading">
-    <div className="timeline-heading"><h3 id="timeline-heading">进度时间线</h3><span className={'badge ' + application.stage}>当前 · {stageLabel(application.stage, application.stageRound)}</span></div>
-    <div className="calendar-scroll history-scroll" tabIndex={0} role="region" aria-label="按日期横向浏览完整投递历史">
-      <ol className="calendar-days history-days">{ordered.map(([day, dayEvents]) => <li key={day}>
-        <div className="calendar-entry-stack">{dayEvents.sort((a, b) => (a.occurredAt ?? '').localeCompare(b.occurredAt ?? '') || a.id.localeCompare(b.id)).map(event =>
-          <article className={'calendar-card calendar-' + event.toStage} key={event.id}>
-            <strong>{event.kind === 'actual_application' ? '实际投递' : stageLabel(event.toStage, event.stageRound)}</strong>
-            {event.fromStage && <p>由{stageLabel(event.fromStage)}更新为{stageLabel(event.toStage, event.stageRound)}</p>}
-          </article>)}</div>
-        <header><time dateTime={day}>{dateLabel(day)}</time></header>
-      </li>)}</ol>
-    </div>
-  </section>;
-}
-
-function ApplicationDetail({ id, revision, save, remove }) {
-  const resource = useResource('/applications/' + byId(id), revision);
-  const editHeading = useRef(null);
-  const [deleting, setDeleting] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState(null);
-  async function erase(application) {
-    setDeleting(true);
-    setError(null);
-    try {
-      await request('/applications/' + byId(id), { method: 'DELETE', headers: { 'If-Match': '"' + application.version + '"' } });
-      remove();
-    } catch (failure) { setError(failure); }
-    finally { setDeleting(false); }
-  }
-  return <Remote resource={resource}>{({ application, events }) => <>
-    <h3>{application.company} · {application.title}</h3>
-    <div className="actions">
-      <button type="button" onClick={() => editHeading.current?.focus()}>更新进度</button>
-      {safeLink(application.sourceUrl) && <a href={safeLink(application.sourceUrl)} target="_blank" rel="noopener noreferrer">查看投递来源</a>}
-    </div>
-    <ApplicationHistory application={application} events={events} />
-    <h3 ref={editHeading} tabIndex="-1">更新投递记录</h3>
-    <ApplicationForm key={application.version} record={application} onSave={save} onConflict={resource.retry} />
-    <div className="actions">{confirming ? <>
-      <span>删除这条投递及其时间线？</span><button className="danger" disabled={deleting} onClick={() => erase(application)}>确认删除</button>
-      <button disabled={deleting} onClick={() => { setError(null); setConfirming(false); }}>取消</button>
-    </> : <button className="danger" onClick={() => setConfirming(true)}>删除记录</button>}
-    {error?.status === 409 && <button onClick={() => { setError(null); resource.retry(); }}>重新加载当前记录</button>}</div>
-    <FormError error={error} />
-  </>}</Remote>;
-}
 
 function StageOverview({ items, stage, setStage }) {
   const counts = Object.fromEntries(Object.keys(stages).map(key => [key, 0]));
@@ -428,9 +368,9 @@ function App() {
       setAuthIntent(null);
     }
   }
-  function save(data, version) {
+  function save(data, version, keepOpen = false) {
     setRevision(value => value + 1);
-    if (activeModal.current === modal) navigateModal(null);
+    if (!keepOpen && activeModal.current === modal) navigateModal(null);
     setMessage('投递记录已保存。');
     receive(data.care, version);
   }
@@ -481,7 +421,7 @@ function App() {
         <h3>补录投递</h3>
         <ApplicationForm onSave={data => save(data, version)} />
       </>}
-      {modal.type === 'application' && <ApplicationDetail id={modal.id} revision={revision} save={data => save(data, version)} remove={() => {
+      {modal.type === 'application' && <ApplicationDetail id={modal.id} revision={revision} save={data => save(data, version, true)} remove={() => {
         setRevision(value => value + 1); clearPet(); if (activeModal.current === modal) closeModal(); setMessage('已删除投递记录。');
       }} />}
       {modal.type === 'settings' && <Settings mode={mode} update={updateMode} signOut={signOut} />}

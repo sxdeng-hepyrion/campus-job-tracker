@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { byId, request, stages, stageLabel, today, useResource } from './api.js';
 
-const label = entry => entry.kind === 'action' || entry.kind === 'status' ? entry.title : entry.kind === 'applied' ? '实际投递' : stageLabel(entry.stage, entry.stageRound);
+const label = entry => entry.kind === 'action' ? entry.title : entry.kind === 'status' ? '自定义 · ' + entry.title : entry.kind === 'applied' ? '实际投递' : stageLabel(entry.stage, entry.stageRound);
 const priority = { offer: 0, interview: 1, assessment: 2, applied: 3, custom: 4, action: 5, rejected: 6, withdrawn: 7 };
 function group(entry) {
+  if (entry.kind === 'status') return 'custom';
   if (entry.stage) return entry.stage;
   if (entry.kind === 'applied') return 'applied';
   const title = entry.title?.toLowerCase() ?? '';
@@ -34,13 +35,13 @@ export function ProgressCalendar({ applications, revision, open }) {
   const latest = new Map();
   for (const item of items) {
     if (!days.has(item.day)) days.set(item.day, []);
-    if (item.kind !== 'action') {
+    if (item.kind === 'status') {
       const previous = latest.get(item.applicationId);
       if (!previous || item.createdAt > previous.createdAt) latest.set(item.applicationId, item);
     }
   }
   for (const item of items) {
-    if (history || item.kind === 'action' || latest.get(item.applicationId) === item) days.get(item.day).push(item);
+    if (history || item.kind !== 'status' || latest.get(item.applicationId) === item) days.get(item.day).push(item);
   }
   for (const [day, entries] of days) if (!entries.length && day !== currentDay) days.delete(day);
   const ordered = [...days].sort(([a], [b]) => a.localeCompare(b));
@@ -105,6 +106,7 @@ export function ProgressCalendar({ applications, revision, open }) {
           {[...entries].sort((a, b) => priority[group(a)] - priority[group(b)] || a.company.localeCompare(b.company, 'zh-CN') || a.id.localeCompare(b.id)).map((item, index) => <article
             className={'calendar-card calendar-' + group(item)} style={{ '--card-shift': (index % 3) * 3 + '%' }} key={item.id + ':' + item.kind}>
             <strong>{label(item)}</strong>
+            {item.day > currentDay && <span className="badge">未来日期</span>}
             {item.fromStage && <small>原阶段：{stages[item.fromStage]}</small>}
             <button className="calendar-job" onClick={() => open(item.applicationId)}>{item.company} · {item.jobTitle}</button>
             {['status', 'action'].includes(item.kind) && <button type="button" className="calendar-delete" disabled={pending}

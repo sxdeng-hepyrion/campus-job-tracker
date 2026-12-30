@@ -100,7 +100,7 @@ FROM recruitment_opportunities WHERE status = 'ready' ORDER BY deadline_date NUL
 ## 工作区状态
 
 - 当前工作区已提交到本地 Git（`main` 分支；采集/抽取代码、测试、配置、部署和文档均已提交，`.env`、`node_modules`、`.dsh-tmp` 被 `.gitignore` 忽略）。
-- 远程仓库尚未配置；推送前需要在 Git 中配置 remote。
+- 远端仓库：`https://github.com/sxdeng-hepyrion/campus-job-tracker`（`origin`，`main` 已推送）。
 - 任务临时文件 `.dsh-tmp/extraction-review` 和会话恢复转储 `.dsh-tmp/recovery` 已清理；`.dsh-tmp` 下其他历史目录是早期采集/公众号任务的中间数据，被 Git 忽略。
 - 临时数据库容器 `campus-pg-demo` 可启动；当前 `recruitment_opportunities` 为 `llm-v7` 的 1600 行。
 - 旧规则抽取 `rules-v1` 至 `rules-v7` 的代码已移除；其历史记录保留在任务表和 Git 历史中（提交 `6b75eeb` 及更早记录）。

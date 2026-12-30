@@ -1,0 +1,246 @@
+{
+  "id": "fudan",
+  "name": "复旦大学就业信息网",
+  "baseUrl": "https://career.fudan.edu.cn/",
+  "headers": {
+    "referer": "https://career.fudan.edu.cn/",
+    "token": ""
+  },
+  "auth": {
+    "url": "/mobile.php/wx/getselock",
+    "method": "GET",
+    "query": {
+      "login_user_id": "1",
+      "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+      "login_admin_school_code": "10246"
+    },
+    "tokenPath": "data.lock",
+    "expiresPath": "data.expTime",
+    "refreshBeforeSeconds": 30,
+    "retryPattern": "认证|登录|过期|token"
+  },
+  "response": {
+    "successPath": "code",
+    "successValues": [0],
+    "defaultError": "CAMPUS_API_REJECTED"
+  },
+  "incremental": { "stopOnKnown": true, "confirm": 3 },
+  "feeds": [
+    {
+      "key": "important",
+      "name": "重要通知",
+      "titleField": "title",
+      "dateField": "addtime",
+      "urlTemplate": "/News/newsXiang.html?cateid=956551f8-728a-2ab7-bef5-c8bfea27be83&id={id}",
+      "list": {
+        "url": "/mobile.php/Article/getlist",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "cate_id": "956551f8-728a-2ab7-bef5-c8bfea27be83"
+        },
+        "itemsPath": "data.list",
+        "page": { "param": "page", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 6 }
+      },
+      "detail": {
+        "url": "/mobile.php/Article/detail",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "id": "{id}"
+        },
+        "contentPaths": ["data.content"],
+        "titlePath": "data.title"
+      }
+    },
+    {
+      "key": "news",
+      "name": "新闻动态",
+      "titleField": "title",
+      "dateField": "addtime",
+      "urlTemplate": "/News/newsXiang.html?cateid=ee9f59f3-7294-5a32-eeca-93ef7bbe9281&id={id}",
+      "list": {
+        "url": "/mobile.php/Article/getlist",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "cate_id": "ee9f59f3-7294-5a32-eeca-93ef7bbe9281"
+        },
+        "itemsPath": "data.list",
+        "page": { "param": "page", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 6 }
+      },
+      "detail": {
+        "url": "/mobile.php/Article/detail",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "id": "{id}"
+        },
+        "contentPaths": ["data.content"],
+        "titlePath": "data.title"
+      }
+    },
+    {
+      "key": "public",
+      "name": "公示公告",
+      "titleField": "title",
+      "dateField": "addtime",
+      "urlTemplate": "/News/newsXiang.html?cateid=e8ef0ca1-2485-5efd-b085-39c8cac57b70&id={id}",
+      "list": {
+        "url": "/mobile.php/Article/getlist",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "cate_id": "e8ef0ca1-2485-5efd-b085-39c8cac57b70"
+        },
+        "itemsPath": "data.list",
+        "page": { "param": "page", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 6 }
+      },
+      "detail": {
+        "url": "/mobile.php/Article/detail",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "id": "{id}"
+        },
+        "contentPaths": ["data.content"],
+        "titlePath": "data.title"
+      }
+    },
+    {
+      "key": "enroll-enterprise",
+      "name": "校招公告-企业招聘",
+      "titleField": "title",
+      "dateField": "addtime",
+      "urlTemplate": "/Zhaopin/xiaozhao.html?type=1&id={id}",
+      "list": {
+        "url": "/mobile.php/enrollment/getlist",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "type": "1"
+        },
+        "itemsPath": "data.list",
+        "page": { "param": "page", "in": "body", "start": 1, "sizeParam": "size", "size": 100, "maxPages": 10 }
+      },
+      "detail": {
+        "url": "/mobile.php/enrollment/detail",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "id": "{id}"
+        },
+        "contentPaths": ["data.remarks", "data.content"],
+        "titlePath": "data.title"
+      }
+    },
+    {
+      "key": "enroll-public",
+      "name": "校招公告-公招",
+      "titleField": "title",
+      "dateField": "addtime",
+      "urlTemplate": "/Zhaopin/xiaozhao.html?type=2&id={id}",
+      "list": {
+        "url": "/mobile.php/enrollment/getlist",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "type": "2"
+        },
+        "itemsPath": "data.list",
+        "page": { "param": "page", "in": "body", "start": 1, "sizeParam": "size", "size": 100, "maxPages": 5 }
+      },
+      "detail": {
+        "url": "/mobile.php/enrollment/detail",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "id": "{id}"
+        },
+        "contentPaths": ["data.remarks", "data.content"],
+        "titlePath": "data.title"
+      }
+    },
+    {
+      "key": "enroll-institution",
+      "name": "校招公告-事招",
+      "titleField": "title",
+      "dateField": "addtime",
+      "urlTemplate": "/Zhaopin/xiaozhao.html?type=3&id={id}",
+      "list": {
+        "url": "/mobile.php/enrollment/getlist",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "type": "3"
+        },
+        "itemsPath": "data.list",
+        "page": { "param": "page", "in": "body", "start": 1, "sizeParam": "size", "size": 100, "maxPages": 5 }
+      },
+      "detail": {
+        "url": "/mobile.php/enrollment/detail",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "auth": "{auth.token}" },
+        "body": {
+          "login_user_id": "1",
+          "login_admin_school_id": "5f431052-b4af-0969-a37a-955f7903c8d5",
+          "login_admin_school_code": "10246",
+          "id": "{id}"
+        },
+        "contentPaths": ["data.remarks", "data.content"],
+        "titlePath": "data.title"
+      }
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "id": "zju",
+  "name": "浙江大学就业服务平台",
+  "baseUrl": "https://www.career.zju.edu.cn/",
+  "headers": {
+    "referer": "https://www.career.zju.edu.cn/notification/announcementList",
+    "origin": "https://www.career.zju.edu.cn"
+  },
+  "incremental": { "stopOnKnown": true, "confirm": 3 },
+  "feeds": [
+    {
+      "key": "recruit",
+      "name": "招聘资讯-综合招聘信息",
+      "titleField": "xwbt",
+      "dateField": "fbsj",
+      "urlTemplate": "/notification/detail?xwid={xwid}",
+      "params": { "lmid": "A188D7448980110BE055134CA39C9BD7" },
+      "list": {
+        "url": "/web/wsjysc/lbxq/getTzggPageList",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "jbdd": "", "keyword": "", "lmid": "{lmid}" },
+        "itemsPath": "result.records",
+        "totalPath": "result.total",
+        "dateRange": { "startParam": "kssj", "endParam": "jssj", "in": "body", "format": "date" },
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 10 }
+      },
+      "detail": {
+        "url": "/web/wsjysc/lbxq/getTzggxq/{xwid}",
+        "method": "GET",
+        "contentPaths": ["result.xwnr"],
+        "titlePath": "result.xwbt"
+      }
+    },
+    {
+      "key": "internship",
+      "name": "招聘资讯-实习实践",
+      "titleField": "xwbt",
+      "dateField": "fbsj",
+      "urlTemplate": "/notification/detail?xwid={xwid}",
+      "params": { "lmid": "A61EC50F81174BBDE055134CA39C9BD7" },
+      "list": {
+        "url": "/web/wsjysc/lbxq/getTzggPageList",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "jbdd": "", "keyword": "", "lmid": "{lmid}" },
+        "itemsPath": "result.records",
+        "totalPath": "result.total",
+        "dateRange": { "startParam": "kssj", "endParam": "jssj", "in": "body", "format": "date" },
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 10 }
+      },
+      "detail": {
+        "url": "/web/wsjysc/lbxq/getTzggxq/{xwid}",
+        "method": "GET",
+        "contentPaths": ["result.xwnr"],
+        "titlePath": "result.xwbt"
+      }
+    },
+    {
+      "key": "department",
+      "name": "招聘资讯-院系招聘活动",
+      "titleField": "xwbt",
+      "dateField": "fbsj",
+      "urlTemplate": "/notification/detail?xwid={xwid}",
+      "params": { "lmid": "795EBD7C24CE3EA5E055000000000001" },
+      "list": {
+        "url": "/web/wsjysc/lbxq/getTzggPageList",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "jbdd": "", "keyword": "", "lmid": "{lmid}" },
+        "itemsPath": "result.records",
+        "totalPath": "result.total",
+        "dateRange": { "startParam": "kssj", "endParam": "jssj", "in": "body", "format": "date" },
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 10 }
+      },
+      "detail": {
+        "url": "/web/wsjysc/lbxq/getTzggxq/{xwid}",
+        "method": "GET",
+        "contentPaths": ["result.xwnr"],
+        "titlePath": "result.xwbt"
+      }
+    },
+    {
+      "key": "activities",
+      "name": "新闻公告-活动通知",
+      "titleField": "xwbt",
+      "dateField": "fbsj",
+      "urlTemplate": "/notification/detail?xwid={xwid}",
+      "params": { "lmid": "739BEBB72A0B2B25E0538713470A6C41" },
+      "list": {
+        "url": "/web/wsjysc/lbxq/getTzggPageList",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "jbdd": "", "keyword": "", "lmid": "{lmid}" },
+        "itemsPath": "result.records",
+        "totalPath": "result.total",
+        "dateRange": { "startParam": "kssj", "endParam": "jssj", "in": "body", "format": "date" },
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 10 }
+      },
+      "detail": {
+        "url": "/web/wsjysc/lbxq/getTzggxq/{xwid}",
+        "method": "GET",
+        "contentPaths": ["result.xwnr"],
+        "titlePath": "result.xwbt"
+      }
+    },
+    {
+      "key": "public",
+      "name": "新闻公告-公示公告",
+      "titleField": "xwbt",
+      "dateField": "fbsj",
+      "urlTemplate": "/notification/detail?xwid={xwid}",
+      "params": { "lmid": "739BEBB72A252B25E0538713470A6C41" },
+      "list": {
+        "url": "/web/wsjysc/lbxq/getTzggPageList",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "jbdd": "", "keyword": "", "lmid": "{lmid}" },
+        "itemsPath": "result.records",
+        "totalPath": "result.total",
+        "dateRange": { "startParam": "kssj", "endParam": "jssj", "in": "body", "format": "date" },
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 10 }
+      },
+      "detail": {
+        "url": "/web/wsjysc/lbxq/getTzggxq/{xwid}",
+        "method": "GET",
+        "contentPaths": ["result.xwnr"],
+        "titlePath": "result.xwbt"
+      }
+    }
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "id": "nju",
+  "name": "南京大学就业服务平台",
+  "baseUrl": "https://job.nju.edu.cn/",
+  "headers": {
+    "referer": "https://job.nju.edu.cn/career/info",
+    "accept": "application/json"
+  },
+  "incremental": { "stopOnKnown": true, "confirm": 3 },
+  "feeds": [
+    {
+      "key": "news",
+      "name": "新闻动态",
+      "titleField": "title",
+      "dateField": "publishedAt",
+      "urlTemplate": "/career/info/{id}",
+      "contentPath": "content",
+      "params": { "type": "NEWS" },
+      "list": {
+        "url": "/api/career/content/informations",
+        "method": "GET",
+        "query": { "type": "{type}" },
+        "itemsPath": "content",
+        "totalPath": "page.totalElements",
+        "page": { "param": "page", "in": "query", "start": 0, "sizeParam": "size", "size": 50, "maxPages": 12 }
+      }
+    },
+    {
+      "key": "grassroots",
+      "name": "基层就业",
+      "titleField": "title",
+      "dateField": "publishedAt",
+      "urlTemplate": "/career/info/{id}",
+      "contentPath": "content",
+      "params": { "type": "GRASSROOTS" },
+      "list": {
+        "url": "/api/career/content/informations",
+        "method": "GET",
+        "query": { "type": "{type}" },
+        "itemsPath": "content",
+        "totalPath": "page.totalElements",
+        "page": { "param": "page", "in": "query", "start": 0, "sizeParam": "size", "size": 50, "maxPages": 12 }
+      }
+    },
+    {
+      "key": "public-sector",
+      "name": "公共部门",
+      "titleField": "title",
+      "dateField": "publishedAt",
+      "urlTemplate": "/career/info/{id}",
+      "contentPath": "content",
+      "params": { "type": "PUBLIC_SECTOR" },
+      "list": {
+        "url": "/api/career/content/informations",
+        "method": "GET",
+        "query": { "type": "{type}" },
+        "itemsPath": "content",
+        "totalPath": "page.totalElements",
+        "page": { "param": "page", "in": "query", "start": 0, "sizeParam": "size", "size": 50, "maxPages": 12 }
+      }
+    },
+    {
+      "key": "state-owned",
+      "name": "国央企",
+      "titleField": "title",
+      "dateField": "publishedAt",
+      "urlTemplate": "/career/info/{id}",
+      "contentPath": "content",
+      "params": { "type": "STATE_OWNED" },
+      "list": {
+        "url": "/api/career/content/informations",
+        "method": "GET",
+        "query": { "type": "{type}" },
+        "itemsPath": "content",
+        "totalPath": "page.totalElements",
+        "page": { "param": "page", "in": "query", "start": 0, "sizeParam": "size", "size": 50, "maxPages": 12 }
+      }
+    },
+    {
+      "key": "international",
+      "name": "国际组织",
+      "titleField": "title",
+      "dateField": "publishedAt",
+      "urlTemplate": "/career/info/{id}",
+      "contentPath": "content",
+      "params": { "type": "INTERNATIONAL" },
+      "list": {
+        "url": "/api/career/content/informations",
+        "method": "GET",
+        "query": { "type": "{type}" },
+        "itemsPath": "content",
+        "totalPath": "page.totalElements",
+        "page": { "param": "page", "in": "query", "start": 0, "sizeParam": "size", "size": 50, "maxPages": 12 }
+      }
+    },
+    {
+      "key": "defense",
+      "name": "国防科工",
+      "titleField": "title",
+      "dateField": "publishedAt",
+      "urlTemplate": "/career/info/{id}",
+      "contentPath": "content",
+      "params": { "type": "DEFENSE_INDUSTRY" },
+      "list": {
+        "url": "/api/career/content/informations",
+        "method": "GET",
+        "query": { "type": "{type}" },
+        "itemsPath": "content",
+        "totalPath": "page.totalElements",
+        "page": { "param": "page", "in": "query", "start": 0, "sizeParam": "size", "size": 50, "maxPages": 12 }
+      }
+    },
+    {
+      "key": "specialized-new",
+      "name": "专精特新",
+      "titleField": "title",
+      "dateField": "publishedAt",
+      "urlTemplate": "/career/info/{id}",
+      "contentPath": "content",
+      "params": { "type": "SPECIALIZED_NEW" },
+      "list": {
+        "url": "/api/career/content/informations",
+        "method": "GET",
+        "query": { "type": "{type}" },
+        "itemsPath": "content",
+        "totalPath": "page.totalElements",
+        "page": { "param": "page", "in": "query", "start": 0, "sizeParam": "size", "size": 50, "maxPages": 12 }
+      }
+    },
+    {
+      "key": "recruitments",
+      "name": "校园招聘公告",
+      "titleField": "theme",
+      "dateField": "applyAt",
+      "urlTemplate": "/career/jobs-v2?recruitmentId={id}",
+      "contentPath": "intro",
+      "list": {
+        "url": "/api/career/job/recruitments",
+        "method": "GET",
+        "headers": { "referer": "https://job.nju.edu.cn/career/jobs-v2" },
+        "itemsPath": "content",
+        "totalPath": "page.totalElements",
+        "page": { "param": "page", "in": "query", "start": 0, "sizeParam": "size", "size": 50, "maxPages": 100 }
+      }
+    }
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "id": "ruc",
+  "name": "中国人民大学就业信息网",
+  "baseUrl": "https://career.ruc.edu.cn/",
+  "headers": {
+    "referer": "https://career.ruc.edu.cn/",
+    "origin": "https://career.ruc.edu.cn"
+  },
+  "response": {
+    "successPath": "code",
+    "successValues": [0],
+    "defaultError": "CAMPUS_API_REJECTED"
+  },
+  "accept": {
+    "field": "sourceFlagValue",
+    "values": ["local_station"]
+  },
+  "incremental": { "stopOnKnown": true, "confirm": 3 },
+  "feeds": [
+    {
+      "key": "notice",
+      "name": "就业手续",
+      "titleField": "title",
+      "dateField": "publishTime",
+      "urlTemplate": "/#/notice-detail?id={postId}",
+      "params": { "category": "pc91" },
+      "list": {
+        "url": "/open/api/v1/posts",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}" },
+        "itemsPath": "data.records",
+        "totalPath": "data.total",
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 20 }
+      },
+      "detail": {
+        "url": "/open/api/v1/posts/show",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}", "post_id": "{postId}" },
+        "contentPaths": ["data.content"],
+        "titlePath": "data.title"
+      }
+    },
+    {
+      "key": "news",
+      "name": "就业新闻",
+      "titleField": "title",
+      "dateField": "publishTime",
+      "urlTemplate": "/#/news-detail?id={postId}",
+      "params": { "category": "pc92" },
+      "list": {
+        "url": "/open/api/v1/posts",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}" },
+        "itemsPath": "data.records",
+        "totalPath": "data.total",
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 20 }
+      },
+      "detail": {
+        "url": "/open/api/v1/posts/show",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}", "post_id": "{postId}" },
+        "contentPaths": ["data.content"],
+        "titlePath": "data.title"
+      }
+    },
+    {
+      "key": "internship",
+      "name": "实习实践活动",
+      "titleField": "title",
+      "dateField": "publishTime",
+      "urlTemplate": "/#/Intern-detail?id={postId}",
+      "params": { "category": "pc93" },
+      "list": {
+        "url": "/open/api/v1/posts",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}" },
+        "itemsPath": "data.records",
+        "totalPath": "data.total",
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 20 }
+      },
+      "detail": {
+        "url": "/open/api/v1/posts/show",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}", "post_id": "{postId}" },
+        "contentPaths": ["data.content"],
+        "titlePath": "data.title"
+      }
+    },
+    {
+      "key": "career",
+      "name": "职业指导活动",
+      "titleField": "title",
+      "dateField": "publishTime",
+      "urlTemplate": "/#/career-detail?id={postId}",
+      "params": { "category": "pc94" },
+      "list": {
+        "url": "/open/api/v1/posts",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}" },
+        "itemsPath": "data.records",
+        "totalPath": "data.total",
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 20 }
+      },
+      "detail": {
+        "url": "/open/api/v1/posts/show",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}", "post_id": "{postId}" },
+        "contentPaths": ["data.content"],
+        "titlePath": "data.title"
+      }
+    },
+    {
+      "key": "recruit",
+      "name": "招聘活动",
+      "titleField": "title",
+      "dateField": "publishTime",
+      "urlTemplate": "/#/recruit-detail?id={postId}",
+      "params": { "category": "pc95" },
+      "list": {
+        "url": "/open/api/v1/posts",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}" },
+        "itemsPath": "data.records",
+        "totalPath": "data.total",
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 20 }
+      },
+      "detail": {
+        "url": "/open/api/v1/posts/show",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}", "post_id": "{postId}" },
+        "contentPaths": ["data.content"],
+        "titlePath": "data.title"
+      }
+    },
+    {
+      "key": "cooperation",
+      "name": "校地、校企合作",
+      "titleField": "title",
+      "dateField": "publishTime",
+      "urlTemplate": "/#/campus-detail?id={postId}",
+      "params": { "category": "pc96" },
+      "list": {
+        "url": "/open/api/v1/posts",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}" },
+        "itemsPath": "data.records",
+        "totalPath": "data.total",
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 20 }
+      },
+      "detail": {
+        "url": "/open/api/v1/posts/show",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}", "post_id": "{postId}" },
+        "contentPaths": ["data.content"],
+        "titlePath": "data.title"
+      }
+    },
+    {
+      "key": "alumni",
+      "name": "校友风采",
+      "titleField": "title",
+      "dateField": "publishTime",
+      "urlTemplate": "/#/alumni-detail?id={postId}",
+      "params": { "category": "pc97" },
+      "list": {
+        "url": "/open/api/v1/posts",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}" },
+        "itemsPath": "data.records",
+        "totalPath": "data.total",
+        "page": { "param": "current", "in": "body", "start": 1, "sizeParam": "size", "size": 50, "maxPages": 20 }
+      },
+      "detail": {
+        "url": "/open/api/v1/posts/show",
+        "method": "POST",
+        "bodyType": "json",
+        "body": { "category": "{category}", "post_id": "{postId}" },
+        "contentPaths": ["data.content"],
+        "titlePath": "data.title"
+      }
+    }
+  ]
+}

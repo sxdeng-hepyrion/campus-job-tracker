@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite",
     "dev:api": "node --env-file-if-exists=.env --watch server/index.js",
@@ -13,13 +15,35 @@
     "db:seed": "node --env-file-if-exists=.env server/admin.js seed",
     "db:import": "node --env-file-if-exists=.env server/admin.js import",
     "test:integration": "node --env-file-if-exists=.env --test-isolation=none --test tests/integration.test.js",
-    "test:browser": "node tests/browser.cjs"
+    "test:browser": "node tests/browser.cjs",
+    "collect:run": "node --env-file-if-exists=.env server/collection/cli.js run",
+    "collect:campus": "node --env-file-if-exists=.env server/collection/cli.js campus",
+    "collect:wechat": "node --env-file-if-exists=.env server/collection/cli.js wechat",
+    "collect:worker": "node --env-file-if-exists=.env server/collection/cli.js worker",
+    "collect:report": "node --env-file-if-exists=.env server/collection/cli.js report",
+    "collect:articles": "node --env-file-if-exists=.env server/collection/cli.js articles",
+    "collect:sources": "node --env-file-if-exists=.env server/collection/cli.js sources",
+    "collect:candidates": "node --env-file-if-exists=.env server/collection/cli.js candidates",
+    "collect:search": "node --env-file-if-exists=.env server/collection/cli.js search",
+    "collect:targets": "node --env-file-if-exists=.env server/collection/cli.js targets",
+    "extract:run": "node --env-file-if-exists=.env server/extraction/extract.js",
+    "extract:render": "node --env-file-if-exists=.env server/extraction/render.js",
+    "test:collection": "node --test --test-isolation=none tests/collection.test.js tests/campus.test.js",
+    "test:extraction": "node --test --test-isolation=none tests/extraction.test.js tests/extraction.e2e.test.js",
+    "test:collection:integration": "node --test --test-isolation=none tests/collection.integration.test.js",
+    "test:campus:integration": "node --test --test-isolation=none tests/campus.integration.test.js",
+    "test:collection:live": "node --env-file-if-exists=.env tests/collection.live.js",
+    "test:campus:live": "node --env-file-if-exists=.env tests/campus.live.js"
   },
   "dependencies": {
+    "cheerio": "^1.2.0",
     "express": "5.2.1",
+    "fast-xml-parser": "^5.12.1",
+    "ipaddr.js": "^2.5.0",
     "pg": "8.23.1",
     "react": "19.2.7",
-    "react-dom": "19.2.7"
+    "react-dom": "19.2.7",
+    "robots-parser": "^3.0.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "5.2.0",

@@ -1,0 +1,71 @@
+{
+  "id": "sjtu",
+  "name": "上海交通大学学生就业服务和职业发展中心",
+  "baseUrl": "https://www.job.sjtu.edu.cn/",
+  "headers": {
+    "x-requested-with": "XMLHttpRequest"
+  },
+  "response": {
+    "successPath": "code",
+    "successValues": [200],
+    "errors": { "403": "LOGIN_REQUIRED" },
+    "defaultError": "CAMPUS_API_REJECTED"
+  },
+  "incremental": { "stopOnKnown": true, "confirm": 3 },
+  "feeds": [
+    {
+      "key": "tzgg",
+      "name": "通知公告",
+      "titleField": "newsTitle",
+      "dateField": "releaseDate",
+      "urlTemplate": "/career/news/view/{newsType}/{newsId}",
+      "params": { "newsType": "tzgg" },
+      "list": {
+        "url": "/career/news/search/tzgg",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "referer": "https://www.job.sjtu.edu.cn/career/news/tzgg" },
+        "body": {},
+        "itemsPath": "data.list",
+        "totalPath": "data.total",
+        "page": { "param": "pageNum", "in": "body", "start": 1, "sizeParam": "pageSize", "size": 10, "maxPages": 5 }
+      },
+      "detail": {
+        "url": "/career/news/data/{newsType}/{newsId}",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "referer": "https://www.job.sjtu.edu.cn/career/news/view/{newsType}/{newsId}" },
+        "body": {},
+        "contentPaths": ["data.newsContent"],
+        "titlePath": "data.newsTitle"
+      }
+    },
+    {
+      "key": "zpgg",
+      "name": "招聘公告",
+      "titleField": "newsTitle",
+      "dateField": "releaseDate",
+      "urlTemplate": "/career/news/view/{newsType}/{newsId}",
+      "params": { "newsType": "zpgg" },
+      "list": {
+        "url": "/career/news/search/zpgg",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "referer": "https://www.job.sjtu.edu.cn/career/news/zpgg" },
+        "body": {},
+        "itemsPath": "data.list",
+        "totalPath": "data.total",
+        "page": { "param": "pageNum", "in": "body", "start": 1, "sizeParam": "pageSize", "size": 10, "maxPages": 5 }
+      },
+      "detail": {
+        "url": "/career/news/data/{newsType}/{newsId}",
+        "method": "POST",
+        "bodyType": "form",
+        "headers": { "referer": "https://www.job.sjtu.edu.cn/career/news/view/{newsType}/{newsId}" },
+        "body": {},
+        "contentPaths": ["data.newsContent"],
+        "titlePath": "data.newsTitle"
+      }
+    }
+  ]
+}

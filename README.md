@@ -38,6 +38,16 @@ npm run dev:api
 
 ## 职位导入和数据库运维
 
+已增加独立的多来源信息归集服务，支持公众号、网页、RSS和名单外搜索发现，并可按地区与行业定向检索、按发布日期判断时效、跨来源去重。通用采集层的来源注册表、增量和健康度见[通用校招信息采集方案](docs/collection-general.md)，来源、时效、去重和定向检索的完整方案见[校招信息归集方案](docs/collection-scheme.md)，运行步骤见[自动归集说明](docs/collection.md)，本次 WeRSS 部署与阻塞点见[部署进度](docs/collection-progress.md)，测试结果见[采集验收记录](docs/collection-validation.md)。此阶段保存候选文章，不直接发布未经核验的职位。
+
+公众号采集方法已冻结：2026-12-14 起不再探索 WeRSS、扫码授权或公众号检索查询，`config/collection.json` 中的公众号来源保持 `enabled:false` 并标记 `frozen:true`，历史代码与部署记录保留。当前新增 `campus` 来源，以声明式模板描述各校公开接口，由通用执行器下载公告和招聘资讯；文章与完整正文只写入 PostgreSQL 的 `collection_articles`、`collection_evidence`，不生成 JSON/CSV 结果文件。模板、字段、增量、限制和定期运行方式见[高校就业网采集](docs/campus-collection.md)。
+
+结构化解析流程见[招聘信息结构化抽取：单工作流](docs/recruitment-extraction.md)：单工作流 LLM 抽取，每篇文章一次 OpenAI 兼容的 Chat Completions 调用（默认 DeepSeek，配置 `LLM_API_KEY`、`LLM_MODEL`、`LLM_BASE_URL`），程序校验后按岗位逐行写入 PostgreSQL 宽表 `recruitment_opportunities`，不使用多代理或 agent 循环。解析步骤独立于采集：宽表与任务表位于 `server/extraction/schema.sql`，运行 `npm run extract:run` 只读取已经抓取的文章，不触发抓取；`npm run extract:render` 从解析表生成只读多维表格快照 `docs/recruitment-multidim-table.html`。采集 schema 和采集流程未改动。
+
+运行高校采集：`npm run collect:campus`。它只执行配置中的 `campus` 来源，按 `freshnessDays`（当前 30 天）过滤；每页候选 URL 批量查数据库，已入库文章在详情请求前跳过，并利用列表顺序在命中后确认后续 3 个候选也已入库时停止继续翻页，只下载新文章，同时沿用 URL/正文去重、来源健康和失败退避。常驻 worker 与 `collect:run` 也会自动执行已启用的高校来源。当前模板覆盖复旦、上海交大、浙大、南大和中国人民大学。查看数据库中的正文用 `npm run collect:articles -- --content --source campus:fudan --days 30 --limit 10`。每日定时可通过 Windows 任务计划脚本 `deploy/collection/register-campus-task.ps1` 注册，或直接使用已有的 `collect:worker`。
+
+高校采集的模拟响应与模板测试用 `npm run test:collection`，数据库增量集成测试用 `npm run test:campus:integration`（需要独立测试库）；真实网络测试用独立测试库运行 `npm run test:campus:live`，只校验临时 schema 中的数据库内容并打印摘要，结束后删除 schema。
+
 执行 `npm run db:seed` 可导入或更新 1,208 条演示职位，覆盖多行业、城市、届别和招聘状态，界面均标记为「演示」。演示日期相对运行日生成，重复执行会保留已有岗位 ID 和投递关联。真实职位通过 `npm run db:import -- <文件路径>` 导入，批次校验失败会报告原因并回滚。
 
 导入文件为 UTF-8 JSON 数组。每条包含 `sourceSystem`、`sourceId`、`company`、`title`、`cities`（至少一个城市）、`industry`、`cohort`、`sourceName` 及 HTTP(S) `sourceUrl`。可选 `description` 提供最多 2,000 字符的职位说明。可选 `startsAt` 和 `deadline` 接收 YYYY-MM-DD 或带时区的 ISO 8601 时间戳。长期开放用 `longOpen: true` 且省略截止时间。

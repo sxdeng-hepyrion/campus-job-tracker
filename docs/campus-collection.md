@@ -8,7 +8,7 @@
 
 PostgreSQL 是采集结果的唯一存储和增量判断依据。采集流程不生成 JSON/CSV 结果文件。需要直接查看数据库中的正文时使用 `npm run collect:articles -- --content --source campus:fudan --days 30 --limit 10` 这类命令。
 
-微信公众号方法已冻结：三条公众号来源保持禁用并标记 `frozen:true`，默认搜索查询已移除 `site:mp.weixin.qq.com`。高校采集不调用 WeRSS，也不跟随页面中的微信公众号外链去抓取公众号文章。
+高校采集不调用已移除的公众号采集通道，也不跟随页面中的微信公众号外链去抓取公众号文章；默认搜索查询不包含 `site:mp.weixin.qq.com`。
 
 本次演示采集公告/资讯类内容；逐岗位表不纳入本轮：
 
@@ -138,7 +138,7 @@ npm run test:campus:integration
 npm run test:campus:live
 ```
 
-`test:collection` 当前 29 项，覆盖模板加载、五校模板的请求/鉴权/日期窗口/分页/详情解析、人大外部链接过滤与 hash 路由、配置校验、微信冻结状态、有序增量的“确认后续 3 个”分支，以及“临时新增一个 demo 学校模板”的路径。`test:campus:integration` 连接独立 PostgreSQL schema，连续运行两次，验证第二次不新增文章、`skippedExisting` 增加且文章详情请求次数不增加。`test:campus:live` 使用随机 schema 连接独立测试库，真实请求五校接口，只把正文保存在 `collection_articles.body` 并断言全部非空，打印摘要后删除 schema；它不生成 JSON/CSV 结果文件。`test:campus:live` 退出码 2 表示存在 partial。
+`test:collection` 当前 27 项，覆盖模板加载、五校模板的请求/鉴权/日期窗口/分页/详情解析、人大外部链接过滤与 hash 路由、配置校验、有序增量的“确认后续 3 个”分支，以及“临时新增一个 demo 学校模板”的路径。`test:campus:integration` 连接独立 PostgreSQL schema，连续运行两次，验证第二次不新增文章、`skippedExisting` 增加且文章详情请求次数不增加。`test:campus:live` 使用随机 schema 连接独立测试库，真实请求五校接口，只把正文保存在 `collection_articles.body` 并断言全部非空，打印摘要后删除 schema；它不生成 JSON/CSV 结果文件。`test:campus:live` 退出码 2 表示存在 partial。
 
 ## 限制
 

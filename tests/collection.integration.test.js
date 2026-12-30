@@ -1,16 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import pg from 'pg';
 import { migrate, saveArticle, withRun, activeSources, promoteCandidate, rejectCandidate } from '../server/collection/store.js';
 import { collect } from '../server/collection/collect.js';
 import { loadConfig } from '../server/collection/cli.js';
 import { normalizeTarget } from '../server/collection/target.js';
 
-test('isolated PostgreSQL collection persistence and all connectors (synthetic provider responses)', async () => {
+test('isolated PostgreSQL collection persistence and discovery search (synthetic provider responses)', async () => {
   assert.ok(process.env.TEST_DATABASE_URL, 'TEST_DATABASE_URL must reference an independent test DB');
   const admin = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await admin.connect();
   const schema = 'collection_test_' + randomUUID().replaceAll('-', '');
@@ -26,43 +23,33 @@ test('isolated PostgreSQL collection persistence and all connectors (synthetic p
       assert.equal((await db.query('SELECT count(*) FROM collection_articles')).rows[0].count, '1');
       assert.equal((await db.query('SELECT body FROM collection_articles')).rows[0].body, 'updated');
     } finally { db.release(); }
-    const config = await loadConfig(); config.limits.maxArticles = 30; config.search.queries = ['{cohort}届 校招']; config.search.count = 1;
-    config.sources = [
-      { type: 'wechat', name: '贵州人才博览会' },
-      { type: 'wechat', name: '交大就业' },
-      { type: 'wechat', name: '国资小新' },
-    ];
-    let searchCalls = 0; let refreshCalls = 0;
+    const config = await loadConfig();
+    config.limits.maxArticles = 30; config.sources = []; config.targets = [];
+    config.search = { ...config.search, enabled: true, queries: ['{cohort}届 校招'], count: 1 };
+    let searchCalls = 0;
     const text = '2027届校园招聘岗位说明。'.repeat(20);
     const network = {
       checkPublic: async () => {},
       get: async url => {
         const u = new URL(url);
-        let data;
-        if (u.pathname === '/api/openapi.json') data = { paths: { '/api/test/mps': {get:{}}, '/api/test/mps/update/{mp_id}': {get:{}} } };
-        else if (u.pathname === '/api/test/mps') data = {code:0,data:{list:[{id:'mp1',mp_name:u.searchParams.get('kw'),status:1}],total:1}};
-        else if (u.pathname.includes('/update/')) { refreshCalls++; data = {code:0}; }
-        else if (u.pathname.startsWith('/feed/')) return {status:200, body:`<rss><channel><item><title>校招</title><link>https://example.org/article</link><content:encoded><![CDATA[${text}]]></content:encoded></item></channel></rss>`};
-        else { searchCalls++; data = {web:{results:[{url:'https://new-source.org/job'}]},query:{more_results_available:true}}; }
-        return {status:200,body:JSON.stringify(data)};
+        if (u.hostname !== 'api.search.brave.com') throw new Error('UNEXPECTED_REQUEST');
+        searchCalls++;
+        return { status: 200, body: JSON.stringify({ web: { results: [{ url: 'https://new-source.org/job' }] }, query: { more_results_available: true } }) };
       },
-      page: async url => ({status:200,url,headers:{'content-type':'text/html'},body:`<title>校招</title><main>${text}</main>`}),
+      page: async url => ({ status: 200, url, headers: { 'content-type': 'text/html' }, body: `<title>校招</title><main>${text}</main>` }),
     };
-    const env = { WERSS_BASE_URL:'http://localhost:8001',WERSS_ACCESS_KEY:'test',WERSS_SECRET_KEY:'test',BRAVE_SEARCH_API_KEY:'test' };
+    const env = { BRAVE_SEARCH_API_KEY: 'test' };
     let release; const gate = new Promise(r => { release = r; }); let entered; const started = new Promise(r => { entered = r; });
     const first = withRun(pool, async () => { entered(); await gate; return []; }); await started;
     assert.equal((await withRun(pool, async () => [])).status, 'skipped'); release(); await first;
-    const result = await withRun(pool, db => collect(config,db,network,env));
-    assert.equal(result.status,'ok'); assert.equal(refreshCalls,3); assert.equal(searchCalls,2);
+    const result = await withRun(pool, db => collect(config, db, network, env));
+    assert.equal(result.status, 'ok'); assert.equal(searchCalls, 2);
     const discovery = (await pool.query("SELECT last_status,last_success_at FROM collection_sources WHERE id='search:discovery'")).rows[0];
     assert.equal(discovery.last_status, 'ok'); assert.ok(discovery.last_success_at);
-    assert.equal((await pool.query('SELECT count(*) FROM collection_candidates')).rows[0].count,'1');
-    const failed = await withRun(pool, db => collect(config,db,{...network, page:async()=>{throw new Error('HTTP_503');}},env));
-    assert.equal(failed.status,'partial');
-    assert.equal((await pool.query("SELECT body FROM collection_articles WHERE url='https://new-source.org/job'")).rows[0].body,text);
-    assert.equal((await pool.query('SELECT count(*) FROM collection_evidence WHERE source LIKE $1',['wechat:%'])).rows[0].count,'3');
-    const rejected = await withRun(pool, db => collect({...config,search:{...config.search,enabled:false},sources:[{type:'wechat',name:'交大就业',feedUrl:'http://evil.org/feed'}]},db,network,env));
-    assert.equal(rejected.report[0].error,'CROSS_ORIGIN_SERVICE');
+    assert.equal((await pool.query('SELECT count(*) FROM collection_candidates')).rows[0].count, '1');
+    const failed = await withRun(pool, db => collect(config, db, { ...network, page: async () => { throw new Error('HTTP_503'); } }, env));
+    assert.equal(failed.status, 'partial');
+    assert.equal((await pool.query("SELECT body FROM collection_articles WHERE url='https://new-source.org/job'")).rows[0].body, text);
   } finally { await pool.end(); await admin.query('DROP SCHEMA ' + schema + ' CASCADE'); await admin.end(); }
 });
 test('targeted search stores relevance, freshness and one unique article across duplicate URLs', async () => {
@@ -303,34 +290,6 @@ test('JSON API pagination advances and resets its cursor', async () => {
     assert.equal(cursorSecond.report.find(row => row.source.startsWith('api:')).count, 1);
     assert.deepEqual((await pool.query("SELECT cursor FROM collection_sources WHERE id='api:https://example.org/api/jobs'")).rows[0].cursor, {});
   } finally { await pool.end(); await admin.query('DROP SCHEMA ' + schema + ' CASCADE'); await admin.end(); }
-});
-test('inbox source ingests forwarded email/IM JSONL and advances its cursor', async () => {
-  assert.ok(process.env.TEST_DATABASE_URL, 'TEST_DATABASE_URL must reference an independent test DB');
-  const admin = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL }); await admin.connect();
-  const schema = 'collection_inbox_' + randomUUID().replaceAll('-', '');
-  await admin.query('CREATE SCHEMA ' + schema);
-  const connection = new URL(process.env.TEST_DATABASE_URL); connection.searchParams.set('options', '-c search_path=' + schema);
-  const pool = new pg.Pool({ connectionString: connection.href });
-  const directory = await mkdtemp(join(tmpdir(), 'collection-inbox-'));
-  try {
-    await migrate(pool);
-    await writeFile(join(directory, 'messages.jsonl'), [
-      JSON.stringify({ url: 'https://inbox.example/a', title: 'IM 校招', text: '群消息校招岗位说明'.repeat(20), publishedAt: '2026-11-20' }),
-      JSON.stringify({ url: 'https://inbox.example/b', title: '邮件校招' }),
-    ].join('\n') + '\n');
-    const config = await loadConfig();
-    config.sources = [{ type: 'inbox', name: 'forwarder', dir: directory, intervalMinutes: 5 }];
-    config.search = { ...config.search, enabled: false }; config.targets = [];
-    const html = `<title>邮件校招</title><main>${'邮件校招岗位说明'.repeat(20)}</main>`;
-    const network = { page: async url => ({ status: 200, url, headers: { 'content-type': 'text/html' }, body: html }) };
-    const first = await withRun(pool, db => collect(config, db, network, {}, new Date('2026-11-24T00:00:00Z')));
-    assert.equal(first.report[0].count, 2);
-    assert.equal((await pool.query('SELECT count(*) FROM collection_articles')).rows[0].count, '2');
-    const source = (await pool.query("SELECT kind,cursor FROM collection_sources WHERE id='inbox:forwarder'")).rows[0];
-    assert.equal(source.kind, 'inbox'); assert.deepEqual(source.cursor, { lines: { 'messages.jsonl': 2 } });
-    const second = await withRun(pool, db => collect(config, db, network, {}, new Date('2026-11-24T00:00:00Z')));
-    assert.equal(second.report[0].count, 0);
-  } finally { await pool.end(); await admin.query('DROP SCHEMA ' + schema + ' CASCADE'); await admin.end(); await rm(directory, { recursive: true, force: true }); }
 });
 test('POST JSON API sends body pagination and uses URL/title templates', async () => {
   assert.ok(process.env.TEST_DATABASE_URL, 'TEST_DATABASE_URL must reference an independent test DB');

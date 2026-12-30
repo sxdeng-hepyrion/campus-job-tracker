@@ -14,8 +14,8 @@ export async function loadConfig(path = process.env.COLLECTION_CONFIG ?? 'config
     if (!Number.isInteger(config.limits?.[key]) || config.limits[key] < min || config.limits[key] > max) throw new Error('INVALID_LIMIT_' + key);
   }
   if (config.freshnessDays != null && (!Number.isInteger(config.freshnessDays) || config.freshnessDays < 1 || config.freshnessDays > 365)) throw new Error('INVALID_FRESHNESS_DAYS');
-  if (!Array.isArray(config.sources) || config.sources.some(s => !['wechat','web','rss','sitemap','api','inbox','campus'].includes(s.type)
-      || (s.type === 'wechat' ? !s.name : s.type === 'inbox' ? !s.name || !s.dir : !s.url)
+  if (!Array.isArray(config.sources) || config.sources.some(s => !['web','rss','sitemap','api','campus'].includes(s.type)
+      || !s.url
       || (s.type === 'campus' && (typeof s.site !== 'string' || !CAMPUS_SITE_IDS.includes(s.site))))) throw new Error('INVALID_SOURCES');
   if (config.sources.some(s => s.enabled != null && typeof s.enabled !== 'boolean')) throw new Error('INVALID_SOURCE_ENABLED');
   if (config.sources.some(s => s.listPage != null && typeof s.listPage !== 'boolean')) throw new Error('INVALID_SOURCE_LISTPAGE');
@@ -35,7 +35,6 @@ export async function loadConfig(path = process.env.COLLECTION_CONFIG ?? 'config
     }
     return false;
   })) throw new Error('INVALID_SOURCE_API');
-  if (config.sources.some(s => s.type === 'inbox' && (typeof s.dir !== 'string' || s.dir.length > 1000))) throw new Error('INVALID_SOURCE_INBOX');
   if (config.sources.some(s => {
     if (s.urlPattern == null) return false;
     if (typeof s.urlPattern !== 'string' || s.urlPattern.length > 500) return true;
@@ -192,9 +191,6 @@ async function main() {
     process.exitCode = ['ok', 'skipped'].includes(result.status) ? 0 : 2;
     return;
   }
-  if (command === 'wechat') {
-    throw new Error('WECHAT_FROZEN');
-  }
   if (!['run','worker'].includes(command)) throw new Error('INVALID_COMMAND');
   const config = await loadConfig();
   if (command === 'run') {
@@ -220,7 +216,7 @@ async function main() {
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   main().catch(error => {
-    const known = /^(INVALID|TARGET_REQUIRED|CANDIDATE|NO_CAMPUS_SOURCES|NO_WECHAT_SOURCES|WECHAT_FROZEN|UNKNOWN_CAMPUS_FEED)/.test(error.message ?? '');
+    const known = /^(INVALID|TARGET_REQUIRED|CANDIDATE|NO_CAMPUS_SOURCES|UNKNOWN_CAMPUS_FEED)/.test(error.message ?? '');
     console.error(known ? error.message : 'COLLECTION_START_FAILED：检查配置与数据库连接。');
     process.exitCode = 1;
   }).finally(() => pool.end());

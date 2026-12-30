@@ -3,7 +3,7 @@
 import { writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
-export const SOURCE_NAMES = {
+const SOURCE_NAMES = {
   'campus:fudan': '复旦大学',
   'campus:nju': '南京大学',
   'campus:zju': '浙江大学',
@@ -19,7 +19,7 @@ const displaySource = row => SOURCE_NAMES[row.sources?.[0]] ?? row.sources?.[0] 
 const displayArray = value => Array.isArray(value) && value.length ? value.join('、') : '—';
 const articleKey = row => row.article_id ?? (row.article_url + '|' + row.article_title);
 
-export function displayDeadline(row) {
+function displayDeadline(row) {
   if (row.deadline_date) {
     const date = String(row.deadline_date);
     const time = row.deadline_time ? ' ' + String(row.deadline_time).slice(0, 5) : '';

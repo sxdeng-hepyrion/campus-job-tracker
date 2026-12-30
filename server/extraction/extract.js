@@ -8,11 +8,11 @@ import { pathToFileURL } from 'node:url';
 import { hash } from '../collection/parse.js';
 
 export const EXTRACTOR_VERSION = 'llm-v7';
-export const COMPANY_TYPES = ['民办高校', '高校', '中小学', '医疗机构', '科研院所', '政府机关', '事业单位', '国企', '民企', '外企', '合资', '社会组织', '企业'];
-export const INDUSTRIES = ['教育', '医疗健康', '金融', '公共部门', '科研服务', '交通物流', '信息技术', '能源', '矿业与冶金', '建筑与工程', '制造业', '文化传媒'];
-export const NOTICE_TYPES = ['校园招聘', '社会招聘', '实习', '招聘公告'];
-export const DEADLINE_KINDS = ['fixed', 'rolling', 'until_filled', 'long_term', 'unknown'];
-export const DEFAULT_MIN_CONFIDENCE = 0.6;
+const COMPANY_TYPES = ['民办高校', '高校', '中小学', '医疗机构', '科研院所', '政府机关', '事业单位', '国企', '民企', '外企', '合资', '社会组织', '企业'];
+const INDUSTRIES = ['教育', '医疗健康', '金融', '公共部门', '科研服务', '交通物流', '信息技术', '能源', '矿业与冶金', '建筑与工程', '制造业', '文化传媒'];
+const NOTICE_TYPES = ['校园招聘', '社会招聘', '实习', '招聘公告'];
+const DEADLINE_KINDS = ['fixed', 'rolling', 'until_filled', 'long_term', 'unknown'];
+const DEFAULT_MIN_CONFIDENCE = 0.6;
 
 /* ------------------------------------------------------------------ */
 /* Node 1: configuration                                               */
@@ -22,7 +22,7 @@ export const DEFAULT_MIN_CONFIDENCE = 0.6;
  * The token is only held in memory and sent to the DeepSeek Messages endpoint;
  * it is never logged or written to the database.
  */
-export function readDshAccountToken(env = process.env) {
+function readDshAccountToken(env = process.env) {
   const explicit = String(env.LLM_DSH_TOKEN || '').trim();
   if (explicit) return explicit;
   const home = env.DSH_HOME || join(homedir(), '.dsh');
@@ -212,7 +212,7 @@ const SYSTEM_PROMPT = `你是招聘公告结构化抽取程序。输入是一篇
 
 只输出一个合法的 json 对象。找不到的信息一律 null 或 []，不要用“无”“暂无”“未知”等字符串代替 null。`;
 
-export function formatPublishedDate(value) {
+function formatPublishedDate(value) {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(+date)) return null;
@@ -233,7 +233,7 @@ export function buildMessages(article, { maxBodyChars = 30000 } = {}) {
 /* ------------------------------------------------------------------ */
 /* Node 4: deterministic validation and normalization                  */
 /* ------------------------------------------------------------------ */
-export class ExtractionOutputError extends Error {
+class ExtractionOutputError extends Error {
   constructor(code, message) { super(message); this.name = 'ExtractionOutputError'; this.code = code; }
 }
 
@@ -306,7 +306,7 @@ export function isoTime(value) {
 }
 
 const RELATIVE_DEADLINE = /(?:自|从)?(?:本)?(?:公告|信息)?发布之日?起\s*\d+\s*个?(?:自然|工作)?日|发布之日起\s*\d+\s*个?(?:自然|工作)?(?:日|天)|报名之日起\s*\d+|即日起\s*\d+\s*个?(?:自然|工作)?日/;
-export function deadlineTextSupportsDate(date, text) {
+function deadlineTextSupportsDate(date, text) {
   if (!text) return true;
   if (RELATIVE_DEADLINE.test(text)) return true;
   const [year, month, day] = date.split('-').map(Number);
@@ -332,7 +332,7 @@ export function deadlineKindSupportedByText(kind, text) {
   return Boolean(pattern && typeof text === 'string' && pattern.test(text));
 }
 
-export function inferOpenDeadlineKind(text) {
+function inferOpenDeadlineKind(text) {
   if (/全年招聘|全年均可|长期有效|长期招聘|长期接收|常年招聘|常年接收/.test(text)) return 'long_term';
   if (/招满|录满|额满|满员即止/.test(text)) return 'until_filled';
   if (/滚动招聘|随时报名|随时投递|长期滚动/.test(text)) return 'rolling';

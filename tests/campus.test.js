@@ -37,13 +37,13 @@ function formOf(options) {
   return new URLSearchParams(typeof options.body === 'string' ? options.body : '');
 }
 
-test('campus templates enable five schools, freeze WeChat and keep the 30-day window', async () => {
+test('campus templates enable five schools and keep the 30-day window', async () => {
   const config = await loadConfig();
   const sites = config.sources.filter(source => source.type === 'campus').map(source => source.site).sort();
   assert.deepEqual(sites, [...CAMPUS_SITE_IDS].sort());
   assert.equal(sites.length, 5);
   assert.ok(sites.includes('ruc'));
-  assert.ok(config.sources.filter(source => source.type === 'wechat').every(source => source.enabled === false));
+  assert.equal(config.sources.some(source => ['wechat', 'inbox'].includes(source.type)), false);
   assert.equal(config.search.queries.some(query => query.includes('mp.weixin.qq.com')), false);
   assert.equal(config.freshnessDays, 30);
   assert.deepEqual(CAMPUS_SITES.fudan.feeds.map(feed => feed.key).sort(),

@@ -1,36 +1,96 @@
 {
   "version": 1,
   "schedule": "08:00",
-  "limits": { "maxArticles": 1000, "maxLinks": 10, "maxBytes": 2097152, "requestDelayMs": 1000, "timeoutMs": 15000 },
+  "limits": {
+    "maxArticles": 1000,
+    "maxLinks": 10,
+    "maxBytes": 2097152,
+    "requestDelayMs": 1000,
+    "timeoutMs": 15000
+  },
   "freshnessDays": 30,
   "sources": [
-    { "type": "wechat", "name": "贵州人才博览会", "enabled": false, "frozen": true },
-    { "type": "wechat", "name": "交大就业", "enabled": false, "frozen": true },
-    { "type": "wechat", "name": "国资小新", "enabled": false, "frozen": true },
-    { "type": "campus", "site": "fudan", "name": "复旦大学就业信息网", "url": "https://career.fudan.edu.cn/", "intervalMinutes": 1440 },
-    { "type": "campus", "site": "sjtu", "name": "上海交通大学学生就业服务和职业发展中心", "url": "https://www.job.sjtu.edu.cn/", "intervalMinutes": 1440 },
-    { "type": "campus", "site": "zju", "name": "浙江大学就业服务平台", "url": "https://www.career.zju.edu.cn/", "intervalMinutes": 1440 },
-    { "type": "campus", "site": "nju", "name": "南京大学就业服务平台", "url": "https://job.nju.edu.cn/", "intervalMinutes": 1440 },
-    { "type": "campus", "site": "ruc", "name": "中国人民大学就业信息网", "url": "https://career.ruc.edu.cn/", "intervalMinutes": 1440 },
-    { "type": "web", "url": "http://job.mohrss.gov.cn/zdqyzpxx/index_3.jhtml", "intervalMinutes": 720, "listPage": true },
-    { "type": "web", "url": "https://www.gaoxiaojob.com/", "intervalMinutes": 1440, "listPage": true, "urlPattern": "/announcement/detail/" },
+    {
+      "type": "campus",
+      "site": "fudan",
+      "name": "复旦大学就业信息网",
+      "url": "https://career.fudan.edu.cn/",
+      "intervalMinutes": 1440
+    },
+    {
+      "type": "campus",
+      "site": "sjtu",
+      "name": "上海交通大学学生就业服务和职业发展中心",
+      "url": "https://www.job.sjtu.edu.cn/",
+      "intervalMinutes": 1440
+    },
+    {
+      "type": "campus",
+      "site": "zju",
+      "name": "浙江大学就业服务平台",
+      "url": "https://www.career.zju.edu.cn/",
+      "intervalMinutes": 1440
+    },
+    {
+      "type": "campus",
+      "site": "nju",
+      "name": "南京大学就业服务平台",
+      "url": "https://job.nju.edu.cn/",
+      "intervalMinutes": 1440
+    },
+    {
+      "type": "campus",
+      "site": "ruc",
+      "name": "中国人民大学就业信息网",
+      "url": "https://career.ruc.edu.cn/",
+      "intervalMinutes": 1440
+    },
+    {
+      "type": "web",
+      "url": "http://job.mohrss.gov.cn/zdqyzpxx/index_3.jhtml",
+      "intervalMinutes": 720,
+      "listPage": true
+    },
+    {
+      "type": "web",
+      "url": "https://www.gaoxiaojob.com/",
+      "intervalMinutes": 1440,
+      "listPage": true,
+      "urlPattern": "/announcement/detail/"
+    },
     {
       "type": "api",
       "url": "https://gp-api.iguopin.com/api/jobs/v1/list",
       "method": "POST",
-      "body": { "is_graduates": true, "page_size": 20 },
+      "body": {
+        "is_graduates": true,
+        "page_size": 20
+      },
       "itemsPath": "data.list",
       "urlTemplate": "https://www.iguopin.com/job/detail?id={job_id}",
       "titleTemplate": "{job_name} - {company_name}",
       "bodyField": "contents",
-      "pagination": { "mode": "page", "bodyPageField": "page", "maxPages": 2, "startPage": 1 },
+      "pagination": {
+        "mode": "page",
+        "bodyPageField": "page",
+        "maxPages": 2,
+        "startPage": 1
+      },
       "intervalMinutes": 720
     },
-    { "type": "sitemap", "url": "https://www.gaoxiaojob.com/sitemap.xml", "urlPattern": "/announcement/detail/", "intervalMinutes": 1440 }
+    {
+      "type": "sitemap",
+      "url": "https://www.gaoxiaojob.com/sitemap.xml",
+      "urlPattern": "/announcement/detail/",
+      "intervalMinutes": 1440
+    }
   ],
   "targets": [],
   "search": {
-    "enabled": true, "pages": 2, "count": 10, "freshness": "pm",
+    "enabled": true,
+    "pages": 2,
+    "count": 10,
+    "freshness": "pm",
     "queries": [
       "{cohort}届 校园招聘 企业 官网",
       "{year} 校园招聘 春招 补录",

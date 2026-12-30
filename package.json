@@ -18,7 +18,6 @@
     "test:browser": "node tests/browser.cjs",
     "collect:run": "node --env-file-if-exists=.env server/collection/cli.js run",
     "collect:campus": "node --env-file-if-exists=.env server/collection/cli.js campus",
-    "collect:wechat": "node --env-file-if-exists=.env server/collection/cli.js wechat",
     "collect:worker": "node --env-file-if-exists=.env server/collection/cli.js worker",
     "collect:report": "node --env-file-if-exists=.env server/collection/cli.js report",
     "collect:articles": "node --env-file-if-exists=.env server/collection/cli.js articles",

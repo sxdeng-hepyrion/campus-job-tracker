@@ -1,3 +1,5 @@
+> 2026-12-30 更新：公众号/WeRSS 与邮件/IM 入站通道已从代码、配置和部署中移除，本文中与这两类通道相关的设计/任务仅作历史记录。
+
 # 数据约定
 配置version=1，schedule为北京时间HH:mm。sources支持wechat(name)、web(url)、rss(url)。limits限制maxArticles/maxLinks/maxBytes/requestDelayMs/timeoutMs；search含enabled/queries/pages/count/freshness，支持{year}/{cohort}替换。
 

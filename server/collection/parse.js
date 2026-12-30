@@ -112,13 +112,6 @@ export function parsePage(html, url) {
   });
   return { url: canonical(url), title, text, publishedAt, links: [...new Set(links)] };
 }
-export function matchWechat(payload, name) {
-  const rows = Array.isArray(payload) ? payload : payload?.data?.list ?? payload?.data?.items ?? payload?.data ?? payload?.items;
-  if (!Array.isArray(rows)) throw new Error('WERSS_RESPONSE_CHANGED');
-  const matches = rows.filter(row => (row.mp_name ?? row.name ?? row.title)?.trim() === name.trim());
-  if (matches.length !== 1) throw new Error(matches.length ? 'AMBIGUOUS_SUBSCRIPTION' : 'SUBSCRIPTION_MISSING');
-  return matches[0];
-}
 const locate = (value, path) => typeof path === 'string'
   ? path.split('.').filter(Boolean).reduce((current, key) => current?.[key], value)
   : undefined;

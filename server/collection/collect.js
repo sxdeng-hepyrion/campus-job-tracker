@@ -1,6 +1,4 @@
-import { canonical, hash, matchWechat, parseApi, parseFeed, parsePage, parseSitemap, pathValue } from './parse.js';
-import { readInbox } from './inbox.js';
-import { webUrl } from './network.js';
+import { canonical, hash, parseApi, parseFeed, parsePage, parseSitemap, pathValue } from './parse.js';
 import { activeSources, defaultInterval, ensureTarget, finishSourceResult, saveArticle, saveTargetHit, sourceLabel, startSourceRun, syncConfigSources, syncDiscoverySource } from './store.js';
 import { freshnessOf, relevance, targetQueries } from './target.js';
 import { collectCampusSource } from './campus/index.js';
@@ -43,23 +41,13 @@ export async function collect(config, db, network, env = process.env, now = new 
     if (article.notModified) return article;
     await persist(article, source); return article;
   }
-  async function feed(url, source, trustedOrigin, cache) {
-    const response = trustedOrigin
-      ? await network.get(url, { trustedOrigin, etag: cache?.etag, lastModified: cache?.lastModified })
-      : await network.page(url, 0, cache?.etag, cache?.lastModified);
+  async function feed(url, source, cache) {
+    const response = await network.page(url, 0, cache?.etag, cache?.lastModified);
     if (response.status === 304) return { count: 0, errors: [], notModified: true, cache: { etag: cache?.etag, lastModified: cache?.lastModified } };
     if (response.status !== 200) throw new Error('FEED_HTTP_FAILED');
     const entries = parseFeed(response.body); let count = 0; const errors = [];
     for (const item of entries.slice(0, config.limits.maxArticles)) {
-      try {
-        // Public article URLs must never point into the trusted service/private network.
-        if (trustedOrigin && webUrl(item.url).origin === trustedOrigin) throw new Error('INVALID_ARTICLE_URL');
-        if (trustedOrigin && item.hasContent && item.text.length >= 80) {
-          await network.checkPublic(item.url);
-          await persist(item, source);
-        } else await webpage(item.url, source);
-        count++;
-      } catch (error) { errors.push(errorCode(error)); }
+      try { await webpage(item.url, source); count++; } catch (error) { errors.push(errorCode(error)); }
     }
     return { count, errors, truncated: entries.length > config.limits.maxArticles,
       cache: { etag: response.headers?.etag ?? null, lastModified: response.headers?.['last-modified'] ?? null,
@@ -132,37 +120,7 @@ export async function collect(config, db, network, env = process.env, now = new 
     let row;
     try {
       let result;
-      if (source.type === 'wechat') {
-        if (!env.WERSS_BASE_URL || !env.WERSS_ACCESS_KEY || !env.WERSS_SECRET_KEY) throw new Error('WERSS_NOT_CONFIGURED');
-        const base = webUrl(env.WERSS_BASE_URL); const trustedOrigin = base.origin;
-        const headers = { Authorization: `AK-SK ${env.WERSS_ACCESS_KEY}:${env.WERSS_SECRET_KEY}` };
-        const specResponse = await network.get(new URL('/api/openapi.json', base).href, { trustedOrigin });
-        if (specResponse.status !== 200) throw new Error('WERSS_SCHEMA_FAILED');
-        const spec = JSON.parse(specResponse.body);
-        const paths = Object.keys(spec.paths ?? {}).filter(path => path.endsWith('/mps') && spec.paths[path].get);
-        if (paths.length !== 1) throw new Error('WERSS_RESPONSE_CHANGED');
-        const listUrl = new URL(paths[0], base);
-        listUrl.search = new URLSearchParams({ kw: source.name, limit: '100' });
-        const listResponse = await network.get(listUrl.href, { trustedOrigin, headers });
-        if (listResponse.status !== 200) throw new Error('WERSS_AUTH_OR_SERVICE_FAILED');
-        const payload = JSON.parse(listResponse.body);
-        if (payload.code !== 0) throw new Error('WERSS_AUTH_OR_SERVICE_FAILED');
-        if (payload.data?.total > 100) throw new Error('AMBIGUOUS_SUBSCRIPTION');
-        const row = matchWechat(payload, source.name);
-        if (row.status !== 1) throw new Error('SUBSCRIPTION_DISABLED');
-        const updatePath = paths[0] + '/update/{mp_id}';
-        if (!spec.paths[updatePath]?.get) throw new Error('WERSS_RESPONSE_CHANGED');
-        const updateResponse = await network.get(new URL(paths[0] + '/update/' + encodeURIComponent(row.id), base).href, { trustedOrigin, headers });
-        // 40402 means the subscription was refreshed recently; the cached feed remains usable.
-        const updateBody = updateResponse.status === 200 ? JSON.parse(updateResponse.body) : {};
-        if (updateResponse.status !== 200 || ![0, 40402].includes(updateBody.code)) throw new Error('WERSS_REFRESH_FAILED');
-        // Route verified against upstream apis/rss.py; source override is optional.
-        const raw = source.feedUrl ?? '/feed/' + encodeURIComponent(row.id) + '.xml';
-        const url = webUrl(raw, base);
-        if (url.origin !== trustedOrigin) throw new Error('CROSS_ORIGIN_SERVICE');
-        url.searchParams.set('limit', String(Math.min(config.limits.maxArticles, 100)));
-        result = await feed(url.href, label, trustedOrigin, cache);
-      } else if (source.type === 'rss') result = await feed(source.url, label, undefined, cache);
+      if (source.type === 'rss') result = await feed(source.url, label, cache);
       else if (source.type === 'sitemap') {
         const response = await network.page(source.url, 0, cache?.etag, cache?.lastModified);
         if (response.status === 304) result = { count: 0, errors: [], notModified: true,
@@ -248,22 +206,6 @@ export async function collect(config, db, network, env = process.env, now = new 
         if (!result) result = { count, errors, cursor: nextCursor,
           cache: pagination || !lastResponse ? undefined : { etag: lastResponse.headers?.etag ?? null,
             lastModified: lastResponse.headers?.['last-modified'] ?? null, listHash: hash(lastResponse.body) } };
-      } else if (source.type === 'inbox') {
-        const inbox = await readInbox(source.dir, source.cursor, config.limits.maxLinks);
-        let count = 0; const errors = [...inbox.errors];
-        for (const item of inbox.items) {
-          try {
-            const article = { url: item.url, title: String(item.title ?? item.url),
-              text: String(item.text ?? item.content ?? '').slice(0, 2_000_000),
-              publishedAt: item.publishedAt ?? item.date ?? null };
-            const url = canonical(article.url);
-            if (seen.has(url)) continue;
-            if (article.text.length >= 80) await persist(article, label);
-            else await webpage(url, label);
-            count++;
-          } catch (error) { errors.push(errorCode(error)); }
-        }
-        result = { count, errors, cursor: inbox.cursor, truncated: inbox.truncated };
       } else if (source.type === 'campus') {
         const since = new Date(+now - (config.freshnessDays ?? 30) * 86400000);
         const knownUrls = persistent
@@ -332,7 +274,7 @@ export async function collect(config, db, network, env = process.env, now = new 
       row = { source: label, status: result.errors.length || result.truncated ? 'partial' : 'ok', ...result };
     } catch (error) {
       const code = errorCode(error);
-      row = { source: label, status: /NOT_CONFIGURED|SUBSCRIPTION|FEED_URL_REQUIRED|INBOX_NOT_FOUND/.test(code) ? 'blocked' : 'failed', count: 0, error: code };
+      row = { source: label, status: /NOT_CONFIGURED|FEED_URL_REQUIRED/.test(code) ? 'blocked' : 'failed', count: 0, error: code };
     }
     const counts = freshnessStats.get(label) ?? {};
     row.fresh = counts.fresh ?? 0; row.stale = counts.stale ?? 0; row.unknown = counts.unknown ?? 0;

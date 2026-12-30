@@ -1,11 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canonical, contentFingerprint, headSimilarity, parseApi, parseDate, parseFeed, parsePage, parseSitemap, matchWechat, due, classify, sameTitle } from '../server/collection/parse.js';
+import { canonical, contentFingerprint, headSimilarity, parseApi, parseDate, parseFeed, parsePage, parseSitemap, due, classify, sameTitle } from '../server/collection/parse.js';
 import { normalizeTarget, targetQueries, relevance, freshnessOf } from '../server/collection/target.js';
 import { createNetwork, publicAddress } from '../server/collection/network.js';
 import { collect } from '../server/collection/collect.js';
 import { loadConfig } from '../server/collection/cli.js';
-import { readInbox } from '../server/collection/inbox.js';
 import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
@@ -35,11 +34,6 @@ test('HTML main text and same-domain recruitment links; captcha rejected', () =>
   assert.equal(page.links.length, 1); assert.ok(!page.text.includes('secret'));
   assert.throws(() => parsePage('<title>环境异常</title><body>' + 'x'.repeat(100) + '</body>', 'https://a.org'));
   assert.equal(classify('宣讲会'), 'event'); assert.equal(classify('2027届校招'), 'campus');
-});
-test('exact subscription match, missing and duplicate identities', () => {
-  assert.equal(matchWechat({ data: { list: [{ mp_name: '交大就业', id: '1' }] } }, '交大就业').id, '1');
-  assert.throws(() => matchWechat([{ name: '西南交大就业' }], '交大就业'), /MISSING/);
-  assert.throws(() => matchWechat([{ name: '交大就业' }, { name: '交大就业' }], '交大就业'), /AMBIGUOUS/);
 });
 test('Beijing schedule catches up once and moves across midnight', () => {
   assert.equal(due(new Date('2026-11-18T00:00Z'), '08:00', undefined), true);
@@ -78,15 +72,15 @@ test('network enforces robots before redirect target, body cap, timeout and secr
   mode='secret'; await assert.rejects(network.get('http://8.8.8.8/', {headers:{Authorization:'test'}}), /AUTH_REDIRECT/);
   mode='timeout'; await assert.rejects(network.get('http://8.8.8.8/'), /REQUEST_TIMEOUT/);
 });
-test('missing providers are blocked per source, rather than success with zero', async () => {
+test('missing search provider is reported blocked, rather than success with zero', async () => {
   const config = await loadConfig();
-  config.sources = [
-    { type: 'wechat', name: '贵州人才博览会' },
-    { type: 'wechat', name: '交大就业' },
-    { type: 'wechat', name: '国资小新' },
-  ];
+  config.sources = [];
+  config.targets = [];
+  config.search = { ...config.search, enabled: true };
   const report = await collect(config, {}, {}, {});
-  assert.equal(report.length, 4); assert.ok(report.every(r => r.status === 'blocked'));
+  assert.equal(report.length, 1);
+  assert.equal(report[0].status, 'blocked');
+  assert.equal(report[0].error, 'SEARCH_NOT_CONFIGURED');
 });
 test('target profiles validate, expand queries and reject invalid input', () => {
   const target = normalizeTarget({ region: '贵州', industry: '大数据' });
@@ -158,31 +152,8 @@ test('config loads normalized targets and rejects empty target entries', async (
     await writeFile(file, JSON.stringify({ ...base, sources: [{ type: 'api', url: 'https://example.org/api',
       pagination: { mode: 'page', maxPages: 0 } }] }));
     await assert.rejects(loadConfig(file), /INVALID_SOURCE_PAGINATION/);
-    await writeFile(file, JSON.stringify({ ...base, sources: [{ type: 'inbox', name: 'forward', dir: 'data/inbox' }] }));
-    assert.equal((await loadConfig(file)).sources[0].type, 'inbox');
-    await writeFile(file, JSON.stringify({ ...base, sources: [{ type: 'inbox', name: 'forward' }] }));
-    await assert.rejects(loadConfig(file), /INVALID_SOURCES/);
     await writeFile(file, JSON.stringify({ ...base, freshnessDays: 0 }));
     await assert.rejects(loadConfig(file), /INVALID_FRESHNESS_DAYS/);
-  } finally { await rm(directory, { recursive: true, force: true }); }
-});
-test('inbox cursor advances and rejects invalid lines', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'collection-inbox-'));
-  try {
-    await writeFile(join(directory, 'a.jsonl'), [
-      JSON.stringify({ url: 'https://a.org/1', title: 't', text: 'x'.repeat(100) }),
-      'not json',
-      JSON.stringify({ url: 'https://a.org/2', title: 't', text: 'y'.repeat(100) }),
-    ].join('\n') + '\n');
-    const first = await readInbox(directory, {}, 1);
-    assert.equal(first.items.length, 1); assert.equal(first.items[0].url, 'https://a.org/1');
-    assert.equal(first.truncated, true);
-    const second = await readInbox(directory, first.cursor, 10);
-    assert.equal(second.items.length, 1); assert.equal(second.items[0].url, 'https://a.org/2');
-    assert.equal(second.errors[0], 'INVALID_INBOX_LINE');
-    assert.equal(second.cursor.lines['a.jsonl'], 3);
-    const third = await readInbox(directory, second.cursor, 10);
-    assert.equal(third.items.length, 0);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 test('sitemap and JSON API parsing', () => {  const sitemap = parseSitemap('<urlset><url><loc>https://a.org/jobs/1</loc></url><url><loc>https://a.org/news</loc></url></urlset>');

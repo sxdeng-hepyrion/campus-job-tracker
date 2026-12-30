@@ -71,26 +71,22 @@ export async function saveTargetHit(db, target, article, query, relevance) {
   [target.id, article.saved.id, query, relevance]);
 }
 export function sourceLabel(source) {
-  if (source.type === 'wechat') return 'wechat:' + source.name;
-  if (source.type === 'inbox') return 'inbox:' + (source.name ?? source.dir);
   if (source.type === 'campus') return 'campus:' + source.site;
   return source.type + ':' + source.url;
 }
 export async function activeSources(db) {
   const result = await db.query(`SELECT id,kind,name,url,interval_minutes,config,cursor
-    FROM collection_sources WHERE enabled AND kind IN ('rss','web','wechat','sitemap','api','inbox','campus')
+    FROM collection_sources WHERE enabled AND kind IN ('rss','web','sitemap','api','campus')
     ORDER BY created_at,id`);
   return result.rows.map(row => {
     const config = typeof row.config === 'string' ? JSON.parse(row.config) : row.config ?? {};
     return { ...config, type: row.kind,
-      name: row.kind === 'wechat' || row.kind === 'inbox' ? row.name : undefined,
       url: row.url || config.url,
       cursor: row.cursor ?? {},
       intervalMinutes: row.interval_minutes };
   });
 }
-export const defaultInterval = source => source.intervalMinutes
-  ?? (source.type === 'wechat' ? 360 : source.type === 'inbox' ? 5 : 1440);
+export const defaultInterval = source => source.intervalMinutes ?? 1440;
 export async function syncConfigSources(db, sources) {
   const ids = [];
   for (const source of sources) {

@@ -1,6 +1,6 @@
 # 自动归集运行说明
 
-当前交付自动发现与文章采集。官网网页、RSS、公开 API 和高校就业网可接入；公众号采集方法自 2026-12-14 起冻结，不再探索。搜索查询可发现配置名单以外的文章和域名。采集内容保存在 collection_* 表中，尚未将其转换成面向公众的正式职位。来源核验、字段证据、附件/OCR 解析和职位自动发布属于后续阶段。方案层面的来源、时效、去重和定向检索设计见[校招信息归集方案](collection-scheme.md)，通用采集层的注册表、增量、健康度和阶段见[通用校招信息采集方案](collection-general.md)，高校就业网的接口、范围和限制见[高校就业网采集](campus-collection.md)，本次 WeRSS 部署和阻塞点见[部署进度](collection-progress.md)。
+当前交付自动发现与文章采集。官网网页、RSS、公开 API 和高校就业网可接入；公众号采集方法自 2026-12-14 起冻结，不再探索。搜索查询可发现配置名单以外的文章和域名。采集内容保存在 collection_* 表中。字段抽取由独立的 LLM 单工作流完成，结果写入解析表 `recruitment_opportunities` 并生成只读展示快照，见[招聘信息结构化抽取：单工作流](recruitment-extraction.md)；尚未转换成面向公众的正式职位，来源核验、附件/OCR 解析和职位自动发布属于后续阶段。方案层面的来源、时效、去重和定向检索设计见[校招信息归集方案](collection-scheme.md)，通用采集层的注册表、增量、健康度和阶段见[通用校招信息采集方案](collection-general.md)，高校就业网的接口、范围和限制见[高校就业网采集](campus-collection.md)，本次 WeRSS 部署和阻塞点见[部署进度](collection-progress.md)。
 
 ## 公众号通道（已冻结）
 
@@ -168,4 +168,4 @@ integration使用随机schema和明确模拟的服务响应；collection:live发
 - [Brave Web Search官方文档](https://api-dashboard.search.brave.com/documentation/services/web-search)：请求地址、认证和freshness。API权限及额度以自己的账户为准。
 - [上海交通大学官方账号介绍](https://tw.seiee.sjtu.edu.cn/seiee_mobile/info/6355.htm)：交大就业名称的历史身份证据；不是当前招聘公告。
 
-当前尚未交付：JS页面渲染、附件和海报OCR、职位字段提取与自动发布、网页管理界面。高校就业网采集只在公开接口和匿名可见范围内工作，交大分页上限等限制见[高校就业网采集](campus-collection.md)。去重和定向检索已实现，但不能保证覆盖全部来源或零误判。后台存储的外部文本不能作为指令执行；后续展示须按纯文本或经过清理的内容处理。
+结构化字段抽取已由 LLM 单工作流实现（见[抽取流程](recruitment-extraction.md)），当前尚未交付：JS页面渲染、附件和海报OCR、职位自动发布到正式 `jobs`、网页管理界面。高校就业网采集只在公开接口和匿名可见范围内工作，交大分页上限等限制见[高校就业网采集](campus-collection.md)。去重和定向检索已实现，但不能保证覆盖全部来源或零误判。后台存储的外部文本不能作为指令执行；后续展示须按纯文本或经过清理的内容处理。
